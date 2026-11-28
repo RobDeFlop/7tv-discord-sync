@@ -17,6 +17,7 @@ Sync is one-way, from 7TV to Discord. The terms used here (Source Set, Requested
 - [Install from source](#install-from-source)
 - [Development](#development)
 - [Contributing](#contributing)
+- [License](#license)
 
 ## Features
 
@@ -204,3 +205,7 @@ docker stop 7tv-sync-test-db
 ## Contributing
 
 Specs, requests and progress are tracked in [GitHub Issues](https://github.com/RobDeFlop/7tv-discord-sync/issues). Contributor and agent rules, including architecture and TypeScript standards, are in [AGENTS.md](AGENTS.md); architectural decisions are under [`docs/adr/`](docs/adr/).
+
+## License
+
+Released under the [MIT License](LICENSE).
