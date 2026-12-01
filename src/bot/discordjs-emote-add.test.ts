@@ -13,6 +13,7 @@ import {
 } from "discord.js";
 import { DiscordJsSlashRequest } from "./discordjs-bot.ts";
 import { DiscordJsEmoteAddInteraction } from "./discordjs-emote-add.ts";
+import type { EmoteAddButtonKind } from "./emote-add-interaction.ts";
 
 const preview = {
   id: "preview-id",
@@ -61,6 +62,14 @@ test.each([true, false])("private preview preserves the names, link and confirma
     customId: "custom_id" in button ? button.custom_id : undefined,
     isButton: () => true,
   } as unknown as Interaction)?.action.kind)).toEqual(["add", "name", "cancel"]);
+});
+
+test("button IDs route only known preview actions", () => {
+  const route = (customId: string) => DiscordJsEmoteAddInteraction.from({ customId, isButton: () => true } as unknown as Interaction);
+  const kinds: EmoteAddButtonKind[] = ["replace", "add", "name", "cancel", "square-crop", "full-frame", "nudge-left", "nudge-right", "nudge-up", "nudge-down"];
+  expect(kinds.map((kind) => route(`emote-add:p1:${kind}`)?.action.kind)).toEqual(kinds);
+  for (const kind of ["submit", "constructor", "toString", "bogus", ""]) expect(route(`emote-add:p1:${kind}`)).toBeNull();
+  expect(route("emote-add:p1")).toBeNull();
 });
 
 test("a cropped Managed Emote requires an explicit replacement button, not Add or Choose name", () => {

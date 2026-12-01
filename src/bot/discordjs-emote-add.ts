@@ -19,11 +19,16 @@ import {
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import type { ServerId } from "../domain/index.ts";
-import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddPreview, type EmoteNudge } from "./emote-add-interaction.ts";
+import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddButtonKind, type EmoteAddPreview, type EmoteNudge } from "./emote-add-interaction.ts";
 
 export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   private static readonly PREFIX = "emote-add";
   private static readonly NAME_INPUT = "name";
+  /** Button IDs come back from Discord as plain strings. A Record makes the compiler reject a missing or unknown kind. */
+  private static readonly BUTTON_KINDS: Record<EmoteAddButtonKind, true> = {
+    replace: true, add: true, name: true, cancel: true, "square-crop": true, "full-frame": true,
+    "nudge-left": true, "nudge-right": true, "nudge-up": true, "nudge-down": true,
+  };
   private static readonly NUDGE_LABELS: Record<EmoteNudge, string> = {
     "nudge-left": "Nudge left", "nudge-right": "Nudge right", "nudge-up": "Nudge up", "nudge-down": "Nudge down",
   };
@@ -41,8 +46,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     if (!button && !interaction.isModalSubmit()) return null;
     const [prefix, id, kind] = interaction.customId.split(":");
     if (prefix !== DiscordJsEmoteAddInteraction.PREFIX || !id) return null;
-    if (button && (kind === "replace" || kind === "add" || kind === "name" || kind === "cancel" || kind === "square-crop" || kind === "full-frame"
-      || kind === "nudge-left" || kind === "nudge-right" || kind === "nudge-up" || kind === "nudge-down")) {
+    if (button && DiscordJsEmoteAddInteraction.isButtonKind(kind)) {
       return new DiscordJsEmoteAddInteraction(interaction, id, { kind });
     }
     if (!button && kind === "submit") {
@@ -147,5 +151,9 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
 
   private static customId(id: string, kind: EmoteAddAction["kind"]): string {
     return `${this.PREFIX}:${id}:${kind}`;
+  }
+
+  private static isButtonKind(kind: string | undefined): kind is EmoteAddButtonKind {
+    return kind !== undefined && Object.hasOwn(this.BUTTON_KINDS, kind);
   }
 }
