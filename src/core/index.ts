@@ -104,12 +104,13 @@ export class SyncCore {
       return { ok: false, reason: "unavailable" };
     });
     if (!result.ok) {
-      if (existing && framing === "full-frame" && !("previewImage" in result && result.cropWindow)) {
+      if (existing && framing === "full-frame") {
         const previewImage = await this.discord.downloadEmojiImage(server, existing);
         if (previewImage) return {
           emote,
           previewImage,
           prepared: new PreparedEmotePromotion(emote, existing.name, existing.id),
+          cropWindow: "previewImage" in result ? result.cropWindow : undefined,
         };
       }
       if ("previewImage" in result) {

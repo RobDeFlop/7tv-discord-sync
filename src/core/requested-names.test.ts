@@ -269,6 +269,26 @@ describe("Requested Emote preparation and confirmation", () => {
     expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(existing.id);
   });
 
+  test("an oversized croppable 7TV image still falls back to the existing Discord emoji and keeps the crop offer", async () => {
+    const { core, discord, prepare, sevenTv, store } = setup();
+    await core.linkSourceSet(S, userLink);
+    const [existing] = discord.emojis(S);
+    if (!existing) throw new Error("Expected a Source Set emoji");
+    const cropWindow = { axis: "horizontal", maxOffset: 4, offset: 2 } as const;
+    spyOn(sevenTv, "downloadImage").mockResolvedValue({
+      ok: false, reason: "too-large", previewImage: { bytes: Uint8Array.of(7), animated: false }, cropWindow,
+    });
+    const original = discord.emojiImageSnapshot(existing.id);
+    if (!original) throw new Error("Expected the existing emoji image");
+    const preview = await prepare();
+    expect(preview.previewImage).toEqual(original);
+    expect(preview.cropWindow).toEqual(cropWindow);
+    const result = await core.addEmote(S, preview.prepared);
+    expect(result.feedback[0]?.text).toBe("AA is now a Requested Emote.");
+    expect(discord.emojis(S)).toEqual([existing]);
+    expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(existing.id);
+  });
+
   test("a fallback preview cannot promote a different Discord emoji with the same name", async () => {
     const { core, discord, prepare, sevenTv, store } = setup();
     await core.linkSourceSet(S, userLink);
