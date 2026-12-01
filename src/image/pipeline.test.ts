@@ -50,6 +50,58 @@ describe("ImagePipeline", () => {
     expect((await sharp(result.image.bytes).metadata()).format).toBe("png");
   });
 
+  test("trims transparent borders from a static image without losing partially transparent pixels", async () => {
+    const width = 8;
+    const height = 6;
+    const data = Buffer.alloc(width * height * 4, Buffer.from([255, 0, 0, 0]));
+    const pixels = Buffer.from([0, 255, 0, 1, 0, 255, 0, 255]);
+    pixels.copy(data, (3 * width + 2) * 4);
+    const input = await sharp(data, { raw: { width, height, channels: 4 } }).png().toBuffer();
+
+    const result = await new ImagePipeline().prepare(input);
+    if (!result.ok) throw new Error("Expected a PNG upload image");
+    expect(result.image.animated).toBe(false);
+    const output = await sharp(result.image.bytes).raw().toBuffer({ resolveWithObject: true });
+    expect(output.info).toMatchObject({ width: 2, height: 1, channels: 4 });
+    expect(output.data).toEqual(pixels);
+
+    const oversized = await new ImagePipeline({ maxBytes: 1 }).prepare(input);
+    if (oversized.ok || oversized.reason !== "too-large") throw new Error("Expected a too-large image result");
+    const still = await sharp(oversized.previewImage.bytes).raw().toBuffer({ resolveWithObject: true });
+    expect(still.info).toMatchObject({ width: 2, height: 1, channels: 4 });
+    expect(still.data).toEqual(pixels);
+  });
+
+  test("counts faint 16-bit alpha when finding the crop before encoding", async () => {
+    const width = 8;
+    const height = 6;
+    const data = new Uint16Array(width * height * 4);
+    data.set([0, 65535, 0, 1, 0, 65535, 0, 65535], (3 * width + 2) * 4);
+    const input = await sharp(data, { raw: { width, height, channels: 4 } })
+      .toColourspace("rgb16")
+      .png()
+      .toBuffer();
+    expect((await sharp(input).metadata()).depth).toBe("ushort");
+
+    const result = await new ImagePipeline().prepare(input);
+    if (!result.ok) throw new Error("Expected a PNG upload image");
+    expect(await sharp(result.image.bytes).metadata()).toMatchObject({ width: 2, height: 1 });
+  });
+
+  test.each(["opaque", "transparent"] as const)("keeps the full frame of a wide %s image", async (kind) => {
+    const width = 96;
+    const height = 24;
+    const channels = kind === "opaque" ? 3 : 4;
+    const data = kind === "opaque" ? Buffer.alloc(width * height * channels, 192) : Buffer.alloc(width * height * channels);
+    const input = await sharp(data, { raw: { width, height, channels } }).png().toBuffer();
+
+    const result = await new ImagePipeline().prepare(input);
+    if (!result.ok) throw new Error("Expected a PNG upload image");
+    const output = await sharp(result.image.bytes).raw().toBuffer({ resolveWithObject: true });
+    expect(output.info).toMatchObject({ width, height, channels });
+    expect(output.data).toEqual(data);
+  });
+
   test("downscales an oversized static image under the limit", async () => {
     const input = await staticFixture(600, "png");
     expect(input.length).toBeGreaterThan(LIMIT);
@@ -72,6 +124,39 @@ describe("ImagePipeline", () => {
     const meta = await sharp(result.image.bytes, { animated: true }).metadata();
     expect(meta.format).toBe("gif");
     expect(meta.pages).toBeGreaterThan(1);
+  });
+
+  test("uses the same bounds across moving frames and the oversized still preview", async () => {
+    const width = 10;
+    const height = 9;
+    const data = Buffer.alloc(width * height * 2 * 4);
+    for (const [page, left, top] of [[0, 2, 1], [1, 7, 5]] as const) {
+      for (let y = top; y < top + 2; y++) {
+        for (let x = left; x < left + 3; x++) data[(page * height * width + y * width + x) * 4 + 3] = 255;
+      }
+    }
+    const input = await sharp(data, { raw: { width, height: height * 2, channels: 4, pageHeight: height } })
+      .webp({ lossless: true, delay: [50, 90] })
+      .toBuffer();
+
+    const result = await new ImagePipeline().prepare(input);
+    if (!result.ok) throw new Error("Expected a GIF upload image");
+    expect(result.image.animated).toBe(true);
+    const meta = await sharp(result.image.bytes, { animated: true }).metadata();
+    expect(meta).toMatchObject({ format: "gif", width: 8, pageHeight: 6, pages: 2, delay: [50, 90] });
+
+    const firstAlpha = Buffer.alloc(8 * 6);
+    firstAlpha.fill(255, 0, 3).fill(255, 8, 11);
+    const secondAlpha = Buffer.alloc(8 * 6);
+    secondAlpha.fill(255, 37, 40).fill(255, 45, 48);
+    expect(await sharp(result.image.bytes, { page: 0 }).extractChannel("alpha").raw().toBuffer()).toEqual(firstAlpha);
+    expect(await sharp(result.image.bytes, { page: 1 }).extractChannel("alpha").raw().toBuffer()).toEqual(secondAlpha);
+
+    const oversized = await new ImagePipeline({ maxBytes: 1 }).prepare(input);
+    if (oversized.ok || oversized.reason !== "too-large") throw new Error("Expected a too-large image result");
+    const still = sharp(oversized.previewImage.bytes);
+    expect(await still.metadata()).toMatchObject({ format: "png", width: 8, height: 6 });
+    expect(await still.extractChannel("alpha").raw().toBuffer()).toEqual(firstAlpha);
   });
 
   test("shrinks a heavy animation by downscaling and dropping frames", async () => {

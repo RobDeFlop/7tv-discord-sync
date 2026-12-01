@@ -67,6 +67,8 @@ In the private emote preview, choose **Add** to use the displayed name, **Choose
 
 Names must be 2–32 characters and use only letters (A–Z), numbers, and underscores. The suggested name may already include a numeric suffix. If your custom name is taken, or the displayed name becomes taken before confirmation, the bot rejects it rather than adding a suffix. If the preview expires, repeat `/emote add` or `/search`.
 
+Private previews and new uploads, including automatic imports, trim fully transparent outer rows and columns. Animated emotes use one crop that fits the artwork in every frame. This does not replace existing Managed Emotes.
+
 When an oversized image cannot be imported, the private preview explains Discord's 256 KB limit without adding a problem to `/status`.
 
 ### How slots are shared
