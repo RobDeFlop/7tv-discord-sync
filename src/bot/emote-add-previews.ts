@@ -1,4 +1,5 @@
 import type { APIEmbed } from "discord.js";
+import { PreparedEmoteReplacement } from "../core/index.ts";
 import type { EmoteAddPreparation, SyncCore } from "../core/index.ts";
 import { EmoteNamer, type EmoteFraming, type ServerId } from "../domain/index.ts";
 import type { EmoteAddInteraction, EmoteAddPreview, EmoteFramingToggle, EmoteNudge } from "./emote-add-interaction.ts";
@@ -77,6 +78,7 @@ export class EmoteAddPreviews {
       return request.reply(EmbedStyle.card({ tone: "neutral", title: "Cancelled", description: "No emote was added." }));
     }
     if (!("prepared" in preparation)) return request.reply(FeedbackRouter.refusal("The image shown cannot be imported."));
+    if ((preparation.prepared instanceof PreparedEmoteReplacement) !== (action.kind === "replace")) return request.reply(EmoteAddPreviews.inactive());
     if (action.kind === "name") return request.showNameForm(preparation.emote.name);
     if (action.kind === "submit" && !EmoteNamer.isValid(action.name)) {
       return request.reply(FeedbackRouter.refusal("Use 2–32 characters: only letters (A–Z), numbers, and underscores. Click **Choose name** on the preview to try again."));
@@ -128,7 +130,9 @@ export class EmoteAddPreviews {
         importError: "This image cannot be imported: it exceeds Discord's 256 KB emoji limit after conversion.",
       };
     }
-    return { ...preview, id: crypto.randomUUID(), defaultName: preparation.prepared.defaultName, slotNotice: preparation.slotNotice };
+    const replacement = preparation.prepared instanceof PreparedEmoteReplacement ? preparation.prepared : undefined;
+    const replacementLabel = replacement ? `${replacement.deleteFirst ? "Delete and replace" : "Replace"} ${replacement.defaultName}` : undefined;
+    return { ...preview, replacementLabel, id: crypto.randomUUID(), defaultName: preparation.prepared.defaultName, slotNotice: preparation.slotNotice };
   }
 
   private static nudges(cropWindow: PreviewPreparation["cropWindow"]): readonly EmoteNudge[] {

@@ -85,7 +85,7 @@ export class EmoteAddCropUnavailableError extends DomainError {
   public toFeedback(): FeedbackMessage {
     return {
       level: "error",
-      text: "This emote is already on this Server. Cropping does not change an existing emoji.",
+      text: "The crop preview no longer matches the current emoji. No emoji was replaced.",
       reason: "emote-crop-unavailable",
     };
   }

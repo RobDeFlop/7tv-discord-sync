@@ -37,6 +37,14 @@ export class PreparedEmoteUpload extends PreparedEmote {
   }
 }
 
+/** Explicit approval applies only to this Discord ID and the deletion order shown. */
+export class PreparedEmoteReplacement extends PreparedEmoteUpload {
+  public constructor(emote: SevenTvEmote, name: string, image: EmojiImage, framing: EmoteFraming,
+    public readonly originalId: DiscordEmojiId, public readonly deleteFirst: boolean) {
+    super(emote, name, image, null, false, framing);
+  }
+}
+
 export class PreparedEmotePromotion extends PreparedEmote {
   public constructor(emote: SevenTvEmote, defaultName: string, public readonly discordEmojiId: DiscordEmojiId) {
     super(emote, defaultName);

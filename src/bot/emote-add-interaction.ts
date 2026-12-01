@@ -8,6 +8,7 @@ export type EmoteAddPreview = {
   emoteUrl: string;
   originalName: string;
   image: EmojiImage;
+  replacementLabel?: string;
   framingToggle?: EmoteFramingToggle;
   nudges?: readonly EmoteNudge[];
 } & (
@@ -15,7 +16,7 @@ export type EmoteAddPreview = {
   | { importError: string; id?: string; defaultName?: never; slotNotice?: never }
 );
 
-export type EmoteAddAction = { kind: "add" | "name" | "cancel" | EmoteFramingToggle | EmoteNudge } | { kind: "submit"; name: string };
+export type EmoteAddAction = { kind: "replace" | "add" | "name" | "cancel" | EmoteFramingToggle | EmoteNudge } | { kind: "submit"; name: string };
 
 /** One follow-up action on a private /emote add preview. */
 export abstract class EmoteAddInteraction {

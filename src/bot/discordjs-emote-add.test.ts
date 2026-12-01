@@ -63,6 +63,18 @@ test.each([true, false])("private preview preserves the names, link and confirma
   } as unknown as Interaction)?.action.kind)).toEqual(["add", "name", "cancel"]);
 });
 
+test("a cropped Managed Emote requires an explicit replacement button, not Add or Choose name", () => {
+  const reply = DiscordJsEmoteAddInteraction.previewReply({
+    ...preview, replacementLabel: "Delete and replace WOAH", framingToggle: "full-frame",
+  }, true);
+  const row = reply.components?.[0];
+  if (!(row instanceof ActionRowBuilder)) throw new Error("Missing replacement buttons");
+  expect(row.toJSON().components).toMatchObject([
+    { label: "Delete and replace WOAH", custom_id: "emote-add:preview-id:replace" },
+    { label: "Keep full frame" }, { label: "Cancel" },
+  ]);
+});
+
 test("an oversized preview renders its image and explanation without confirmation controls", () => {
   const importError = "This emote cannot be imported.";
   const reply = DiscordJsEmoteAddInteraction.previewReply({

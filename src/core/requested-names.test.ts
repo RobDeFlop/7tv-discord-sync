@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore, MAX_EMOJI_BYTES } from "../testing/fakes.ts";
 import { prepareRequestedEmote } from "../testing/requested-emotes.ts";
@@ -70,6 +70,88 @@ describe("Requested Emote preparation and confirmation", () => {
     expect(state.requestedEmotes).toEqual([]);
     expect(state.findManaged("a")?.tier).toBe("source");
     expect(state.reservedSlots.map((r) => r.discordEmojiId)).toEqual([reserved.id]);
+  });
+
+  async function replacement(atQuota: boolean) {
+    const env = setup();
+    env.sevenTv.setImageSize("a", 16);
+    await env.core.linkSourceSet(S, userLink);
+    if (atQuota) env.fill(49);
+    const original = env.discord.emojis(S)[0];
+    if (!original) throw new Error("Missing original");
+    const backup = env.discord.emojiImageSnapshot(original.id);
+    const emote = await env.sevenTv.resolveEmoteLink("https://7tv.app/emotes/a");
+    spyOn(env.sevenTv, "downloadImage").mockResolvedValue({
+      ok: true, image: { bytes: Uint8Array.of(42), animated: false },
+      cropWindow: { axis: "horizontal", maxOffset: 4, offset: 1 },
+    });
+    const preview = await env.core.prepareEmoteCrop(S, emote, { offset: 1 });
+    if (!("prepared" in preview)) throw new Error("Missing replacement");
+    return { ...env, original, backup, confirm: () => env.core.addEmote(S, preview.prepared) };
+  }
+
+  test.each([false, true])("replaces only the approved ID with the previewed crop (at quota: %p)", async (atQuota) => {
+    const { discord, store, confirm, original } = await replacement(atQuota);
+    const reserved = discord.emojis(S).slice(1);
+    expect((await confirm()).feedback).toContainEqual({ level: "info", text: "Replaced AA with the approved crop." });
+    const current = discord.emojis(S).find(e => e.name === "AA");
+    if (!current) throw new Error("Missing replacement");
+    expect(current.id).not.toBe(original.id);
+    expect(discord.emojiImageSnapshot(current.id)?.bytes).toEqual(Uint8Array.of(42));
+    expect(discord.emojis(S).filter(e => e.name !== "AA")).toEqual(reserved);
+    const state = await store.load(S);
+    expect(state.findManaged("a")?.discordEmojiId).toBe(current.id);
+    expect(state.findRequested("a")?.framing).toEqual({ offset: 1 });
+    expect((await confirm()).feedback[0]?.reason).toBe("emote-crop-unavailable");
+  });
+
+  test("a free-slot preview cannot authorize deleting first if the quota fills", async () => {
+    const { fill, discord, confirm, original } = await replacement(false);
+    fill(49);
+    expect((await confirm()).feedback[0]?.text).toContain("no emoji was deleted");
+    expect(discord.emojis(S)).toContainEqual(original);
+  });
+
+  test("a failed staged upload leaves the original in place", async () => {
+    const { discord, confirm, original } = await replacement(false);
+    spyOn(discord, "createEmoji").mockRejectedValueOnce(new Error("upload failed"));
+    await expect(confirm()).rejects.toThrow("upload failed");
+    expect(discord.emojis(S)).toEqual([original]);
+  });
+
+  test("a failed original deletion rolls back the staged upload", async () => {
+    const { discord, store, confirm, original } = await replacement(false);
+    spyOn(discord, "deleteEmoji").mockRejectedValueOnce(new Error("delete failed"));
+    expect((await confirm()).feedback[0]?.text).toContain("crop was not saved");
+    expect(discord.emojis(S)).toEqual([original]);
+    expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(original.id);
+  });
+
+  test("a missing backup at quota prevents deletion", async () => {
+    const { confirm, discord, original } = await replacement(true);
+    spyOn(discord, "downloadEmojiImage").mockResolvedValue(null);
+    expect((await confirm()).feedback[0]?.text).toContain("No emoji was deleted");
+    expect(discord.emojis(S)).toContainEqual(original);
+  });
+
+  test.each([false, true])("reports the actual restoration outcome after a failed crop upload (restore fails: %p)", async (fails) => {
+    const { confirm, discord, backup, original, store } = await replacement(true);
+    const attempt = spyOn(discord, "createEmoji").mockRejectedValueOnce(new Error("upload failed"));
+    if (fails) attempt.mockRejectedValueOnce(new Error("restore failed"));
+    const result = await confirm();
+    expect(result.feedback[0]?.text).toContain(fails ? "restore the original image failed" : "Restored the original image");
+    const state = await store.load(S);
+    expect(state.findRequested("a")).toBeUndefined();
+    const restored = discord.emojis(S).find(e => e.name === "AA");
+    if (fails) {
+      expect(restored).toBeUndefined();
+      expect(state.findManaged("a")).toBeUndefined();
+    } else {
+      if (!restored) throw new Error("Missing restored emoji");
+      expect(restored.id).not.toBe(original.id);
+      expect(discord.emojiImageSnapshot(restored.id)).toEqual(backup);
+      expect(state.findManaged("a")?.toSnapshot()).toMatchObject({ discordEmojiId: restored.id, tier: "source" });
+    }
   });
 
   test("an approved suffixed default warns once and stays current while managed", async () => {

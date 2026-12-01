@@ -41,7 +41,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     if (!button && !interaction.isModalSubmit()) return null;
     const [prefix, id, kind] = interaction.customId.split(":");
     if (prefix !== DiscordJsEmoteAddInteraction.PREFIX || !id) return null;
-    if (button && (kind === "add" || kind === "name" || kind === "cancel" || kind === "square-crop" || kind === "full-frame"
+    if (button && (kind === "replace" || kind === "add" || kind === "name" || kind === "cancel" || kind === "square-crop" || kind === "full-frame"
       || kind === "nudge-left" || kind === "nudge-right" || kind === "nudge-up" || kind === "nudge-down")) {
       return new DiscordJsEmoteAddInteraction(interaction, id, { kind });
     }
@@ -64,7 +64,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     const embed = EmbedStyle.card({
       tone: blocked ? "error" : "info",
       icon: blocked ? undefined : "➕",
-      title: blocked ? "Cannot import this emote" : "Confirm emote add",
+      title: blocked ? "Cannot import this emote" : preview.replacementLabel ? "Confirm emoji replacement" : "Confirm emote add",
       url: preview.emoteUrl,
       description: preview.importError ?? preview.slotNotice,
       fields,
@@ -77,7 +77,9 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     const { id } = preview;
     if (!id) return reply;
     const buttons = new ActionRowBuilder<ButtonBuilder>();
-    if (!blocked) buttons.addComponents(
+    if (!blocked && preview.replacementLabel) buttons.addComponents(new ButtonBuilder()
+      .setCustomId(this.customId(id, "replace")).setLabel(preview.replacementLabel).setStyle(ButtonStyle.Danger));
+    else if (!blocked) buttons.addComponents(
       new ButtonBuilder().setCustomId(this.customId(id, "add")).setLabel("Add").setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId(this.customId(id, "name")).setLabel("Choose name").setStyle(ButtonStyle.Secondary),
     );
