@@ -82,6 +82,40 @@ test("an oversized preview renders its image and explanation without confirmatio
   });
 });
 
+test("framing edits replace the private attachment and controls, including when a crop is oversized", async () => {
+  const original = DiscordJsEmoteAddInteraction.previewReply({ ...preview, framingToggle: "square-crop" }, false);
+  expect(original.files).toEqual([{ name: "preview.gif", attachment: Buffer.from(preview.image.bytes) }]);
+  const row = original.components?.[0];
+  if (!(row instanceof ActionRowBuilder)) throw new Error("Expected emote preview buttons");
+  const button = row.toJSON().components.find((component) => "label" in component && component.label === "Crop to square");
+  const editReply = mock(async (_options: InteractionEditReplyOptions) => {});
+  const deferUpdate = mock(async () => {});
+  const toggle = DiscordJsEmoteAddInteraction.from({
+    isButton: () => true,
+    customId: button && "custom_id" in button ? button.custom_id : undefined,
+    appPermissions: new PermissionsBitField(PermissionFlagsBits.EmbedLinks),
+    deferUpdate,
+    editReply,
+  } as unknown as Interaction);
+  expect(toggle?.action.kind).toBe("square-crop");
+  await toggle?.deferPreviewUpdate();
+  const cropped = { bytes: new Uint8Array([4, 5]), animated: true };
+  await toggle?.updatePreview({
+    id: "new-preview-id", emoteUrl: preview.emoteUrl, originalName: preview.originalName,
+    image: cropped, framingToggle: "full-frame", importError: "This image cannot be imported.",
+  });
+  expect(deferUpdate).toHaveBeenCalledTimes(1);
+  const edited = editReply.mock.calls[0]?.[0];
+  expect(edited?.attachments).toEqual([]);
+  expect(edited?.files).toEqual([{ name: "preview.gif", attachment: Buffer.from(cropped.bytes) }]);
+  const controls = edited?.components?.[0];
+  if (!(controls instanceof ActionRowBuilder)) throw new Error("Expected blocked preview controls");
+  expect(controls.toJSON().components).toMatchObject([
+    { label: "Keep full frame", custom_id: "emote-add:new-preview-id:full-frame" },
+    { label: "Cancel", custom_id: "emote-add:new-preview-id:cancel" },
+  ]);
+});
+
 test("the Choose name button opens a prefilled modal, and its submission routes to the same preview", async () => {
   const row = DiscordJsEmoteAddInteraction.previewReply(preview, true).components?.[0];
   if (!(row instanceof ActionRowBuilder)) throw new Error("Expected emote preview buttons");
@@ -117,4 +151,21 @@ test("the Choose name button opens a prefilled modal, and its submission routes 
   const expired = { title: "❌ Couldn't complete that", description: "This emote preview is no longer active." };
   await submission?.reply(expired);
   expect(reply).toHaveBeenCalledWith({ embeds: [expired], flags: MessageFlags.Ephemeral });
+});
+
+test.each([
+  { nudges: ["nudge-left", "nudge-right"], labels: ["Nudge left", "Nudge right"] },
+  { nudges: ["nudge-up", "nudge-down"], labels: ["Nudge up", "Nudge down"] },
+] as const)("square-crop previews route the directional controls in their own button row: $labels", ({ nudges, labels }) => {
+  const { components, files } = DiscordJsEmoteAddInteraction.previewReply({ ...preview, framingToggle: "full-frame", nudges }, false);
+  expect(files).toEqual([{ name: "preview.gif", attachment: Buffer.from(preview.image.bytes) }]);
+  expect(components).toHaveLength(2);
+  const row = components?.[1];
+  if (!(row instanceof ActionRowBuilder)) throw new Error("Expected a nudge row");
+  const buttons = row.toJSON().components;
+  expect(buttons).toMatchObject(labels.map((label) => ({ label })));
+  expect(buttons.map((button) => DiscordJsEmoteAddInteraction.from({
+    customId: "custom_id" in button ? button.custom_id : undefined,
+    isButton: () => true,
+  } as unknown as Interaction)?.action.kind)).toEqual([...nudges]);
 });

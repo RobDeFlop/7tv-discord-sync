@@ -19,11 +19,14 @@ import {
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import type { ServerId } from "../domain/index.ts";
-import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddPreview } from "./emote-add-interaction.ts";
+import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddPreview, type EmoteNudge } from "./emote-add-interaction.ts";
 
 export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   private static readonly PREFIX = "emote-add";
   private static readonly NAME_INPUT = "name";
+  private static readonly NUDGE_LABELS: Record<EmoteNudge, string> = {
+    "nudge-left": "Nudge left", "nudge-right": "Nudge right", "nudge-up": "Nudge up", "nudge-down": "Nudge down",
+  };
 
   private constructor(
     private readonly interaction: ButtonInteraction | ModalSubmitInteraction,
@@ -38,7 +41,8 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     if (!button && !interaction.isModalSubmit()) return null;
     const [prefix, id, kind] = interaction.customId.split(":");
     if (prefix !== DiscordJsEmoteAddInteraction.PREFIX || !id) return null;
-    if (button && (kind === "add" || kind === "name" || kind === "cancel")) {
+    if (button && (kind === "add" || kind === "name" || kind === "cancel" || kind === "square-crop" || kind === "full-frame"
+      || kind === "nudge-left" || kind === "nudge-right" || kind === "nudge-up" || kind === "nudge-down")) {
       return new DiscordJsEmoteAddInteraction(interaction, id, { kind });
     }
     if (!button && kind === "submit") {
@@ -68,15 +72,26 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     });
     const reply = {
       ...new DetailedSlashReply(embed).render(hasEmbedLinks),
-      ...(hasEmbedLinks ? { files: [{ attachment: Buffer.from(preview.image.bytes), name: filename }] } : {}),
+      ...(hasEmbedLinks || preview.framingToggle ? { files: [{ attachment: Buffer.from(preview.image.bytes), name: filename }] } : {}),
     };
-    if (preview.importError !== undefined) return reply;
-    const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(this.customId(preview.id, "add")).setLabel("Add").setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(this.customId(preview.id, "name")).setLabel("Choose name").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(this.customId(preview.id, "cancel")).setLabel("Cancel").setStyle(ButtonStyle.Secondary),
+    const { id } = preview;
+    if (!id) return reply;
+    const buttons = new ActionRowBuilder<ButtonBuilder>();
+    if (!blocked) buttons.addComponents(
+      new ButtonBuilder().setCustomId(this.customId(id, "add")).setLabel("Add").setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(this.customId(id, "name")).setLabel("Choose name").setStyle(ButtonStyle.Secondary),
     );
-    return { ...reply, components: [buttons] };
+    if (preview.framingToggle) buttons.addComponents(new ButtonBuilder()
+      .setCustomId(this.customId(id, preview.framingToggle))
+      .setLabel(preview.framingToggle === "square-crop" ? "Crop to square" : "Keep full frame")
+      .setStyle(ButtonStyle.Secondary));
+    buttons.addComponents(new ButtonBuilder().setCustomId(this.customId(id, "cancel")).setLabel("Cancel").setStyle(ButtonStyle.Secondary));
+    const components = [buttons];
+    if (preview.nudges?.length) components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(preview.nudges.map((kind) => new ButtonBuilder()
+      .setCustomId(this.customId(id, kind))
+      .setLabel(this.NUDGE_LABELS[kind])
+      .setStyle(ButtonStyle.Secondary))));
+    return { ...reply, components };
   }
 
   public get serverId(): ServerId | null {
@@ -103,6 +118,19 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
       .setTitle("Choose an emote name")
       .addLabelComponents(new LabelBuilder().setLabel("Emote name").setTextInputComponent(name));
     await this.interaction.showModal(modal);
+  }
+
+  public async deferPreviewUpdate(): Promise<void> {
+    if (!this.interaction.isButton()) throw new Error("An emote preview must be updated from a button.");
+    await this.interaction.deferUpdate();
+  }
+
+  public async updatePreview(reply: EmoteAddPreview | APIEmbed): Promise<void> {
+    const hasEmbedLinks = this.interaction.appPermissions.has(PermissionFlagsBits.EmbedLinks);
+    const options = "originalName" in reply
+      ? DiscordJsEmoteAddInteraction.previewReply(reply, hasEmbedLinks)
+      : new DetailedSlashReply(reply).render(hasEmbedLinks);
+    await this.interaction.editReply({ content: "", embeds: [], attachments: [], components: [], ...options });
   }
 
   public async defer(): Promise<void> {

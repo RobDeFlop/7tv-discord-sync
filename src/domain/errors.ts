@@ -80,6 +80,17 @@ export class EmoteAddPromotionUnavailableError extends DomainError {
   }
 }
 
+/** A crop was prepared for a new Requested Emote, not to change an existing emoji. */
+export class EmoteAddCropUnavailableError extends DomainError {
+  public toFeedback(): FeedbackMessage {
+    return {
+      level: "error",
+      text: "This emote is already on this Server. Cropping does not change an existing emoji.",
+      reason: "emote-crop-unavailable",
+    };
+  }
+}
+
 /** The current Slot would require displacing a different Managed Emote than the admin saw. */
 export class EmoteAddSlotChangedError extends DomainError {
   public constructor() {

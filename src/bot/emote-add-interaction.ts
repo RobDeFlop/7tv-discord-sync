@@ -1,16 +1,21 @@
 import type { APIEmbed } from "discord.js";
 import type { EmojiImage, ServerId } from "../domain/index.ts";
 
+export type EmoteFramingToggle = "square-crop" | "full-frame";
+export type EmoteNudge = "nudge-left" | "nudge-right" | "nudge-up" | "nudge-down";
+
 export type EmoteAddPreview = {
   emoteUrl: string;
   originalName: string;
   image: EmojiImage;
+  framingToggle?: EmoteFramingToggle;
+  nudges?: readonly EmoteNudge[];
 } & (
   | { id: string; defaultName: string; slotNotice?: string; importError?: never }
-  | { importError: string; id?: never; defaultName?: never }
+  | { importError: string; id?: string; defaultName?: never; slotNotice?: never }
 );
 
-export type EmoteAddAction = { kind: "add" | "name" | "cancel" } | { kind: "submit"; name: string };
+export type EmoteAddAction = { kind: "add" | "name" | "cancel" | EmoteFramingToggle | EmoteNudge } | { kind: "submit"; name: string };
 
 /** One follow-up action on a private /emote add preview. */
 export abstract class EmoteAddInteraction {
@@ -20,6 +25,8 @@ export abstract class EmoteAddInteraction {
   public abstract get isAdministrator(): boolean;
   public abstract get action(): EmoteAddAction;
   public abstract showNameForm(originalName: string): Promise<void>;
+  public abstract deferPreviewUpdate(): Promise<void>;
+  public abstract updatePreview(reply: EmoteAddPreview | APIEmbed): Promise<void>;
   public abstract defer(): Promise<void>;
   public abstract reply(embed: APIEmbed): Promise<void>;
 }

@@ -26,7 +26,11 @@ describe.skipIf(!url)("PostgresStore (needs TEST_DATABASE_URL)", () => {
   const sample: ServerStateSnapshot = {
     managedEmotes: [{ discordEmojiId: "1", sevenTvEmoteId: "e1", tier: "source", quota: "static" }],
     reservedSlots: [{ discordEmojiId: "2", quota: "animated" }],
-    requestedEmotes: [{ sevenTvEmoteId: "e2", requestedName: "pog" }],
+    requestedEmotes: [
+      { sevenTvEmoteId: "e2", requestedName: "pog", framing: "square-crop" },
+      { sevenTvEmoteId: "e5", requestedName: "wave" },
+      { sevenTvEmoteId: "e6", framing: { offset: 12 } },
+    ],
     linkedUserId: "u1",
     trending: { enabled: true, period: "month" },
     logChannelId: "c1",

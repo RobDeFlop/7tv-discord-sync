@@ -40,6 +40,38 @@ describe("Requested Emote preparation and confirmation", () => {
     expect((await store.load(S)).requestedEmotes).toEqual([{ sevenTvEmoteId: "a", requestedName: "Cat_Face" }]);
   });
 
+  test("a saved crop alone does not make sync recreate an emoji", async () => {
+    const { core, discord, sevenTv, store } = setup();
+    const emote = await sevenTv.resolveEmoteLink("https://7tv.app/emotes/a");
+    const crop = await core.prepareEmoteCrop(S, emote);
+    if (!("prepared" in crop)) throw new Error("Expected a prepared crop");
+    await core.addEmote(S, crop.prepared);
+    const [existing] = discord.emojis(S);
+    if (!existing) throw new Error("Expected the approved emoji");
+    discord.removeEmojiByHand(S, existing.id);
+    const restarted = new SyncCore(sevenTv, discord, store);
+    expect((await restarted.reconcile(S)).changes).toEqual([]);
+    expect(discord.emojis(S)).toEqual([]);
+  });
+
+  test("a crop cannot replace or promote an emoji that sync placed while the preview was open", async () => {
+    const { core, discord, sevenTv, store } = setup();
+    const emote = await sevenTv.resolveEmoteLink("https://7tv.app/emotes/a");
+    const crop = await core.prepareEmoteCrop(S, emote);
+    if (!("prepared" in crop)) throw new Error("Expected a prepared crop");
+    await core.linkSourceSet(S, userLink);
+    const reserved = discord.seedEmoji(S, { name: "Custom", animated: false });
+    const before = discord.emojis(S);
+    const result = await core.addEmote(S, crop.prepared, "Custom");
+    expect(result.feedback[0]?.reason).toBe("emote-crop-unavailable");
+    expect(result.changes).toEqual([]);
+    expect(discord.emojis(S)).toEqual(before);
+    const state = await store.load(S);
+    expect(state.requestedEmotes).toEqual([]);
+    expect(state.findManaged("a")?.tier).toBe("source");
+    expect(state.reservedSlots.map((r) => r.discordEmojiId)).toEqual([reserved.id]);
+  });
+
   test("an approved suffixed default warns once and stays current while managed", async () => {
     const { core, discord, prepare } = setup();
     discord.seedEmoji(S, { name: "AA", animated: false });

@@ -1,4 +1,4 @@
-import type { DiscordEmojiId, EmojiImage, SevenTvEmote } from "../../domain/index.ts";
+import type { DiscordEmojiId, EmojiImage, EmoteFraming, SevenTvEmote } from "../../domain/index.ts";
 
 export type PreparedEmoteAdd = PreparedEmoteUpload | PreparedEmotePromotion;
 
@@ -16,6 +16,7 @@ abstract class PreparedEmote {
 
 export class PreparedEmoteUpload extends PreparedEmote {
   private readonly imageSnapshot: EmojiImage;
+  public readonly framing: EmoteFraming;
 
   public constructor(
     emote: SevenTvEmote,
@@ -23,8 +24,10 @@ export class PreparedEmoteUpload extends PreparedEmote {
     image: EmojiImage,
     public readonly approvedDisplacement: DiscordEmojiId | null = null,
     public readonly defaultNameWasSuffixed = false,
+    framing: EmoteFraming = "full-frame",
   ) {
     super(emote, defaultName);
+    this.framing = typeof framing === "object" ? Object.freeze({ ...framing }) : framing;
     this.imageSnapshot = { animated: image.animated, bytes: new Uint8Array(image.bytes) };
   }
 

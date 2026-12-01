@@ -82,7 +82,9 @@ export class SlotAcquisition {
     if (approval && placement.suffixed) throw EmoteAddNameConflictError.taken(wanted);
     if (approval && displace && displace.discordEmojiId !== approval.approvedDisplacement) throw new EmoteAddSlotChangedError();
 
-    const result: ImageResult = approval ? { ok: true, image: approval.image } : await this.sevenTv.downloadImage(emote.id);
+    // A surviving request affects framing only; it does not make an otherwise ineligible sync add anything.
+    const result: ImageResult = approval ? { ok: true, image: approval.image }
+      : await this.sevenTv.downloadImage(emote.id, synced.state.findRequested(emote.id)?.framing);
     if (!result.ok) {
       const problem = SlotAcquisition.imageFailure(emote, result.reason);
       if (ledger.observe(problem)) report.say("warning", problem.message);

@@ -1,5 +1,6 @@
 import {
   InvalidLinkError,
+  type EmoteFraming,
   type SevenTvEmote,
   type SevenTvEmoteId,
   type SevenTvEmoteSet,
@@ -159,7 +160,7 @@ export class SevenTvAdapter extends SevenTvPort {
     }
   }
 
-  public async downloadImage(id: SevenTvEmoteId): Promise<ImageResult> {
+  public async downloadImage(id: SevenTvEmoteId, framing?: EmoteFraming): Promise<ImageResult> {
     let emote: ApiEmote | null;
     try {
       emote = await this.getJson(`${API}/emotes/${id}`, (value) => SevenTvMapper.isEmote(value));
@@ -179,7 +180,7 @@ export class SevenTvAdapter extends SevenTvPort {
       }
       const bytes = new Uint8Array(await res.arrayBuffer());
       operation = "prepare_image";
-      return await this.imagePipeline.prepare(bytes, emote.animated ?? false);
+      return await this.imagePipeline.prepare(bytes, emote.animated ?? false, framing);
     } catch (error) {
       return SevenTvAdapter.imageUnavailable(id, operation, Logger.failure(error), operation === "download_cdn");
     }

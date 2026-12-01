@@ -1,17 +1,20 @@
 import {
+  EmoteAddCropUnavailableError,
   ServerQuotas,
   type EmojiImage,
+  type EmoteFraming,
   type FeedbackMessage,
   type SevenTvEmote,
   type SevenTvUserId,
   type ServerId,
   type ServerStatus,
+  type SquareCropFraming,
   type SyncResult,
   type Tier,
   type TierUsage,
   type Quota,
 } from "../domain/index.ts";
-import { RateLimitError, type DiscordPort, type ImageResult, type SevenTvChange, type SevenTvPort, type StorePort } from "../ports/index.ts";
+import { RateLimitError, type DiscordPort, type ImageResult, type SevenTvChange, type SevenTvPort, type StorePort, type SquareCropWindow } from "../ports/index.ts";
 import { Logger, LogLevel } from "../logger.ts";
 import { AddEmoteCommand } from "./commands/add-emote-command.ts";
 import { RemoveEmoteCommand } from "./commands/remove-emote-command.ts";
@@ -33,7 +36,7 @@ export * from "./commands/index.ts";
 export type { SyncObserver, SyncUpdate } from "./sync-scheduler.ts";
 
 export type EmoteAddPreparation =
-  | ({ emote: SevenTvEmote; previewImage: EmojiImage } & (
+  | ({ emote: SevenTvEmote; previewImage: EmojiImage; cropWindow?: SquareCropWindow } & (
     | { prepared: PreparedEmoteAdd; slotNotice?: string }
     | { importFailure: "too-large" }
   ))
@@ -85,11 +88,17 @@ export class SyncCore {
     return this.prepareResolvedEmote(server, emote);
   }
 
-  private async prepareResolvedEmote(server: ServerId, emote: SevenTvEmote): Promise<EmoteAddPreparation> {
+  /** Prepare a square crop from the source artwork, without writing or reserving a Slot. */
+  public async prepareEmoteCrop(server: ServerId, emote: SevenTvEmote, framing: SquareCropFraming = "square-crop"): Promise<EmoteAddPreparation> {
+    return this.prepareResolvedEmote(server, emote, framing);
+  }
+
+  private async prepareResolvedEmote(server: ServerId, emote: SevenTvEmote, framing: EmoteFraming = "full-frame"): Promise<EmoteAddPreparation> {
     const synced = await this.session.load(server);
     const managed = synced.state.findManaged(emote.id);
     const existing = managed ? synced.emojiOf(managed) : undefined;
-    const result = await this.sevenTv.downloadImage(emote.id).catch((error: unknown): ImageResult => {
+    if (existing && framing !== "full-frame") return { feedback: new EmoteAddCropUnavailableError().toFeedback() };
+    const result = await this.sevenTv.downloadImage(emote.id, framing).catch((error: unknown): ImageResult => {
       if (!existing) throw error;
       Logger.write(LogLevel.warn, `emote_image_fallback operation=prepare_preview server=${Logger.field(server)} emote=${Logger.field(emote.id)} ${Logger.failure(error)}`);
       return { ok: false, reason: "unavailable" };
@@ -104,7 +113,12 @@ export class SyncCore {
         };
       }
       if ("previewImage" in result) {
-        return { emote, previewImage: result.previewImage, importFailure: result.reason };
+        return {
+          emote,
+          previewImage: result.previewImage,
+          importFailure: result.reason,
+          cropWindow: existing ? undefined : result.cropWindow,
+        };
       }
       const { message } = SlotAcquisition.imageFailure(emote, result.reason);
       return { feedback: { level: "error", text: `Could not preview this emote. ${message}` } };
@@ -112,8 +126,15 @@ export class SyncCore {
 
     const slot = existing ? undefined : await this.allocator.preview(synced, emote);
     const defaultName = slot?.name ?? existing?.name ?? emote.name;
-    const prepared = new PreparedEmoteUpload(emote, defaultName, result.image, slot?.displace, slot?.suffixed);
-    return { emote, previewImage: prepared.uploadImage, prepared, slotNotice: slot?.notice };
+    const appliedFraming = typeof framing === "object" && result.cropWindow ? { offset: result.cropWindow.offset } : framing;
+    const prepared = new PreparedEmoteUpload(emote, defaultName, result.image, slot?.displace, slot?.suffixed, appliedFraming);
+    return {
+      emote,
+      previewImage: prepared.uploadImage,
+      prepared,
+      slotNotice: slot?.notice,
+      cropWindow: existing ? undefined : result.cropWindow,
+    };
   }
 
   public linkSourceSet(server: ServerId, link: string, observer?: SyncObserver): Promise<SyncResult> {
@@ -136,7 +157,8 @@ export class SyncCore {
     switch (reason) {
       case "emote-name-taken": return "and choose another name.";
       case "emote-name-changed": return "to review the name.";
-      case "emote-promotion-unavailable": return "to start over.";
+      case "emote-promotion-unavailable":
+      case "emote-crop-unavailable": return "to start over.";
       case "emote-slot-changed": return "to review the slot.";
     }
   }

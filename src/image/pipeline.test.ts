@@ -5,7 +5,7 @@ import { ImagePipeline } from "./pipeline.ts";
 const LIMIT = 256 * 1024;
 
 /** Deterministic noise so images do not compress well. */
-function noise(length: number): Buffer {
+function noise(length: number): Buffer<ArrayBuffer> {
   const buf = Buffer.alloc(length);
   let s = 2463534242;
   for (let i = 0; i < length; i++) {
@@ -25,9 +25,9 @@ async function staticFixture(size: number, format: "webp" | "avif" | "png") {
     .toBuffer();
 }
 
-async function animatedFixture(size: number, frames: number) {
-  const raw = noise(size * size * 4 * frames);
-  return sharp(raw, { raw: { width: size, height: size * frames, channels: 4, pageHeight: size } })
+async function animatedFixture(width: number, frames: number, height = width) {
+  const raw = noise(width * height * 4 * frames);
+  return sharp(raw, { raw: { width, height: height * frames, channels: 4, pageHeight: height } })
     .webp({ quality: 100, loop: 0, delay: new Array(frames).fill(50) })
     .toBuffer();
 }
@@ -179,6 +179,55 @@ describe("ImagePipeline", () => {
     expect(meta.format).toBe("png");
     expect(meta.pages ?? 1).toBe(1);
     expect(meta.width).toBe(128);
+  });
+
+  test("uses the centered rows of a tall image without stretching", async () => {
+    const width = 3;
+    const height = 8;
+    const pixels = noise(width * height * 3);
+    const input = await sharp(pixels, { raw: { width, height, channels: 3 } }).png().toBuffer();
+    const result = await new ImagePipeline().prepare(input, false, "square-crop");
+    if (!result.ok) throw new Error("Expected a cropped PNG");
+    const { data, info } = await sharp(result.image.bytes).raw().toBuffer({ resolveWithObject: true });
+    expect(info).toMatchObject({ width, height: width });
+    expect(data).toEqual(pixels.subarray(2 * width * 3, 5 * width * 3));
+  });
+
+  test("a rectangular canvas with square artwork does not offer a crop window", async () => {
+    const width = 8;
+    const height = 6;
+    const pixels = Buffer.alloc(width * height * 4);
+    pixels.fill(255, (2 * width + 3) * 4, (2 * width + 5) * 4);
+    pixels.fill(255, (3 * width + 3) * 4, (3 * width + 5) * 4);
+    const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    const result = await new ImagePipeline().prepare(input);
+    if (!result.ok) throw new Error("Expected the trimmed image");
+    expect(result.cropWindow).toBeUndefined();
+    expect(await sharp(result.image.bytes).metadata()).toMatchObject({ width: 2, height: 2 });
+  });
+
+  test.each([-100, 100])("clamps the saved square offset %i to the current source", async (offset) => {
+    const width = 7;
+    const height = 3;
+    const pixels = noise(width * height * 3);
+    const input = await sharp(pixels, { raw: { width, height, channels: 3 } }).png().toBuffer();
+    const result = await new ImagePipeline().prepare(input, false, { offset });
+    if (!result.ok) throw new Error("Expected the cropped image");
+    const left = offset < 0 ? 0 : 4;
+    expect(result.cropWindow).toEqual({ axis: "horizontal", offset: left, maxOffset: 4 });
+    expect(await sharp(result.image.bytes).raw().toBuffer()).toEqual(Buffer.concat(
+      [0, 1, 2].map((y) => pixels.subarray((y * width + left) * 3, (y * width + left + height) * 3)),
+    ));
+  });
+
+  test("an oversized animated crop retains animation but has no upload image", async () => {
+    const result = await new ImagePipeline({ maxBytes: 1 }).prepare(await animatedFixture(28, 2, 16), true, "square-crop");
+    if (result.ok || result.reason !== "too-large") throw new Error("Expected a blocked crop");
+    expect(result).not.toHaveProperty("image");
+    expect(result.previewImage.animated).toBe(true);
+    expect(await sharp(result.previewImage.bytes, { animated: true }).metadata()).toMatchObject({
+      format: "gif", pages: 2, width: 16, pageHeight: 16,
+    });
   });
 
   test("reports unavailable for bytes that are not an image", async () => {

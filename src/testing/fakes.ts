@@ -6,6 +6,7 @@ import {
   type DiscordEmoji,
   type DiscordEmojiId,
   type EmojiImage,
+  type EmoteFraming,
   type ServerId,
   type ServerStateSnapshot,
   type SevenTvEmote,
@@ -271,7 +272,7 @@ export class FakeSevenTv extends SevenTvPort {
     return this.downloads.get(id) ?? 0;
   }
 
-  public async downloadImage(id: SevenTvEmoteId): Promise<ImageResult> {
+  public async downloadImage(id: SevenTvEmoteId, _framing?: EmoteFraming): Promise<ImageResult> {
     this.downloads.set(id, this.downloadCount(id) + 1);
     const emote = this.emotes.get(id);
     if (!emote || this.unavailableImages.has(id)) return { ok: false, reason: "unavailable" };
