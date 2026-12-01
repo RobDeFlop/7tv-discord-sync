@@ -1,5 +1,6 @@
 import type {
   EmojiImage,
+  EmoteFraming,
   SevenTvEmote,
   SevenTvEmoteId,
   SevenTvEmoteSet,
@@ -9,9 +10,16 @@ import type {
   TrendingPeriod,
 } from "../domain/index.ts";
 
+/** Window travel on the longer axis of the visible source artwork. */
+export interface SquareCropWindow {
+  readonly axis: "horizontal" | "vertical";
+  readonly offset: number;
+  readonly maxOffset: number;
+}
+
 export type ImageResult =
-  | { ok: true; image: EmojiImage }
-  | { ok: false; reason: "too-large"; previewImage: EmojiImage }
+  | { ok: true; image: EmojiImage; cropWindow?: SquareCropWindow }
+  | { ok: false; reason: "too-large"; previewImage: EmojiImage; cropWindow?: SquareCropWindow }
   | { ok: false; reason: "unavailable" | "retryable" };
 
 export type SevenTvChange =
@@ -37,7 +45,7 @@ export abstract class SevenTvPort {
    * includes a preview image that must not be used as a replacement upload.
    * A retryable failure is not a verdict on the image and may succeed in a later run.
    */
-  public abstract downloadImage(id: SevenTvEmoteId): Promise<ImageResult>;
+  public abstract downloadImage(id: SevenTvEmoteId, framing?: EmoteFraming): Promise<ImageResult>;
 
   /** Returns an unsubscribe function. */
   public subscribe(listener: SevenTvListener): () => void {

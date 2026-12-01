@@ -30,7 +30,7 @@ export class ServerState {
   private constructor(snapshot: ServerStateSnapshot) {
     this.managed = snapshot.managedEmotes.map((m) => ManagedEmote.fromSnapshot(m));
     this.reserved = snapshot.reservedSlots.map((r) => ReservedSlot.fromSnapshot(r));
-    this.requested = snapshot.requestedEmotes.map((r) => ({ ...r }));
+    this.requested = structuredClone(snapshot.requestedEmotes);
     this.linkedUser = snapshot.linkedUserId;
     this.trendingSettings = { ...snapshot.trending };
     this.logChannel = snapshot.logChannelId;
@@ -59,7 +59,7 @@ export class ServerState {
     const snapshot: ServerStateSnapshot = {
       managedEmotes: this.managed.map((m) => m.toSnapshot()),
       reservedSlots: this.reserved.map((r) => r.toSnapshot()),
-      requestedEmotes: this.requested.map((r) => ({ ...r })),
+      requestedEmotes: structuredClone(this.requested),
       linkedUserId: this.linkedUser,
       trending: { ...this.trendingSettings },
       logChannelId: this.logChannel,
@@ -95,6 +95,10 @@ export class ServerState {
 
   public get logChannelId(): string | null {
     return this.logChannel;
+  }
+
+  public findRequested(sevenTvEmoteId: SevenTvEmoteId): Readonly<RequestedEmote> | undefined {
+    return this.requested.find((request) => request.sevenTvEmoteId === sevenTvEmoteId);
   }
 
   public findManaged(sevenTvEmoteId: SevenTvEmoteId): ManagedEmote | undefined {
@@ -133,7 +137,10 @@ export class ServerState {
   }
 
   public addRequestedEmote(request: RequestedEmote): void {
-    this.requested.push(request);
+    const index = this.requested.findIndex((previous) => previous.sevenTvEmoteId === request.sevenTvEmoteId);
+    const copy = structuredClone(request);
+    if (index === -1) this.requested.push(copy);
+    else this.requested[index] = copy;
   }
 
   public linkUser(userId: SevenTvUserId): void {

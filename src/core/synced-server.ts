@@ -67,6 +67,10 @@ export class SyncedServer {
     return this.emojisIn(quota).length;
   }
 
+  public downloadEmojiImage(emoji: DiscordEmoji): Promise<EmojiImage | null> {
+    return this.discord.downloadEmojiImage(this.id, emoji);
+  }
+
   public async createEmoji(name: string, image: EmojiImage): Promise<DiscordEmoji> {
     const created = await this.discord.createEmoji(this.id, { name, image });
     this.emojis = [...this.emojis, created];

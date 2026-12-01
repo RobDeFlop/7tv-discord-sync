@@ -1,4 +1,5 @@
 import {
+  EmoteAddCropUnavailableError,
   EmoteAddNameConflictError,
   EmoteAddPromotionUnavailableError,
   QuotaFullError,
@@ -29,7 +30,10 @@ export class AddEmoteCommand extends Command {
       if (!existing || existing.discordEmojiId !== prepared.discordEmojiId) throw new EmoteAddPromotionUnavailableError();
       return this.promote(synced, report, emote, existing);
     }
-    if (existing) return this.promote(synced, report, emote, existing);
+    if (existing) {
+      if (prepared.framing !== "full-frame") throw new EmoteAddCropUnavailableError();
+      return this.promote(synced, report, emote, existing);
+    }
 
     const approvedName = this.name ?? prepared.defaultName;
     const outcome = await this.allocator.acquire(synced, report, {
@@ -46,7 +50,11 @@ export class AddEmoteCommand extends Command {
       case "failed": throw outcome.error;
       case "pending": throw new QuotaFullError(outcome.quota, emote.name);
       case "placed":
-        synced.state.addRequestedEmote({ sevenTvEmoteId: emote.id, requestedName: approvedName });
+        synced.state.addRequestedEmote({
+          sevenTvEmoteId: emote.id,
+          requestedName: approvedName,
+          ...(prepared.framing !== "full-frame" ? { framing: prepared.framing } : {}),
+        });
         report.say("info", `Added ${outcome.name}.`);
         break;
     }
@@ -61,7 +69,7 @@ export class AddEmoteCommand extends Command {
     state.problemLedger.placed(emote.id);
     if (existing.tier !== "requested") {
       existing.promoteTo("requested");
-      state.addRequestedEmote({ sevenTvEmoteId: emote.id, requestedName: this.name });
+      state.addRequestedEmote({ ...state.findRequested(emote.id), sevenTvEmoteId: emote.id, requestedName: this.name });
       report.say("info", `${name} is now a Requested Emote.`);
     } else report.say("info", `${name} is already on this Server.`);
   }

@@ -63,11 +63,19 @@ All commands are for administrators only, and only you see the replies.
 
 ### Adding single emotes
 
-In the private emote preview, choose **Add** to use the displayed name, **Choose name** to edit the original 7TV name and add on submission, or **Cancel** to leave without adding anything.
+The private `/emote add` and `/search` previews show the full frame by default. For a rectangular emote, use **Crop to square** to preview a centered crop without stretching, then **Nudge left** / **Nudge right** for wide artwork or **Nudge up** / **Nudge down** for tall artwork. Each click moves the square within the artwork; wait for the updated preview before clicking again. Use **Keep full frame** to undo the crop and its position. Animated crops stay animated. Changing the preview does not save anything or replace an existing emoji.
+
+For a Managed Emote that is already on this Server, **Replace <name>** saves the previewed crop as a Requested Emote with a new Discord emoji ID. With a free slot, the bot uploads the crop before deleting the original. At quota, **Delete and replace <name>** backs up the original image, then deletes the old emoji to free its slot. If the upload fails, the bot tries to restore the backup; restoration can fail and cannot recover the old ID. Cancelling leaves the original untouched.
+
+While the crop updates, the previous image stays visible with “Updating crop preview…” instead of buttons.
+
+Choose **Add** to upload the image shown with the displayed name, **Choose name** to upload it with a custom name, or **Cancel** to leave without adding anything. A saved crop and its position apply only to the Requested Emote on this Server. If an existing sync rule later recreates that emote, it uses the saved crop; saving a crop does not itself make sync restore deleted emojis.
 
 Names must be 2–32 characters and use only letters (A–Z), numbers, and underscores. The suggested name may already include a numeric suffix. If your custom name is taken, or the displayed name becomes taken before confirmation, the bot rejects it rather than adding a suffix. If the preview expires, repeat `/emote add` or `/search`.
 
-When an oversized image cannot be imported, the private preview explains Discord's 256 KB limit without adding a problem to `/status`.
+Private previews prepared from the 7TV source and new uploads, including automatic imports, trim fully transparent outer rows and columns. For an animation, the full frame includes all artwork visible in any frame; the square crop uses one fixed rectangle within those bounds. Automatic imports do not replace existing emojis. If the bot cannot prepare the 7TV image, it may show the existing Discord image as-is.
+
+When the image shown cannot fit Discord's 256 KB emoji limit, the preview disables confirmation instead of uploading a different image. If a framing toggle is offered, you can still change the framing. Preview failures do not add a problem to `/status`.
 
 ### How slots are shared
 

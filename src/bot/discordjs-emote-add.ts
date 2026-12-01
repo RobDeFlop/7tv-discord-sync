@@ -19,11 +19,19 @@ import {
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import type { ServerId } from "../domain/index.ts";
-import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddPreview } from "./emote-add-interaction.ts";
+import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddButtonKind, type EmoteAddPreview, type EmoteNudge } from "./emote-add-interaction.ts";
 
 export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   private static readonly PREFIX = "emote-add";
   private static readonly NAME_INPUT = "name";
+  /** Button IDs come back from Discord as plain strings. A Record makes the compiler reject a missing or unknown kind. */
+  private static readonly BUTTON_KINDS: Record<EmoteAddButtonKind, true> = {
+    replace: true, add: true, name: true, cancel: true, "square-crop": true, "full-frame": true,
+    "nudge-left": true, "nudge-right": true, "nudge-up": true, "nudge-down": true,
+  };
+  private static readonly NUDGE_LABELS: Record<EmoteNudge, string> = {
+    "nudge-left": "Nudge left", "nudge-right": "Nudge right", "nudge-up": "Nudge up", "nudge-down": "Nudge down",
+  };
 
   private constructor(
     private readonly interaction: ButtonInteraction | ModalSubmitInteraction,
@@ -38,7 +46,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     if (!button && !interaction.isModalSubmit()) return null;
     const [prefix, id, kind] = interaction.customId.split(":");
     if (prefix !== DiscordJsEmoteAddInteraction.PREFIX || !id) return null;
-    if (button && (kind === "add" || kind === "name" || kind === "cancel")) {
+    if (button && DiscordJsEmoteAddInteraction.isButtonKind(kind)) {
       return new DiscordJsEmoteAddInteraction(interaction, id, { kind });
     }
     if (!button && kind === "submit") {
@@ -60,7 +68,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     const embed = EmbedStyle.card({
       tone: blocked ? "error" : "info",
       icon: blocked ? undefined : "➕",
-      title: blocked ? "Cannot import this emote" : "Confirm emote add",
+      title: blocked ? "Cannot import this emote" : preview.replacementLabel ? "Confirm emoji replacement" : "Confirm emote add",
       url: preview.emoteUrl,
       description: preview.importError ?? preview.slotNotice,
       fields,
@@ -68,15 +76,28 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     });
     const reply = {
       ...new DetailedSlashReply(embed).render(hasEmbedLinks),
-      ...(hasEmbedLinks ? { files: [{ attachment: Buffer.from(preview.image.bytes), name: filename }] } : {}),
+      ...(hasEmbedLinks || preview.framingToggle ? { files: [{ attachment: Buffer.from(preview.image.bytes), name: filename }] } : {}),
     };
-    if (preview.importError !== undefined) return reply;
-    const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(this.customId(preview.id, "add")).setLabel("Add").setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(this.customId(preview.id, "name")).setLabel("Choose name").setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder().setCustomId(this.customId(preview.id, "cancel")).setLabel("Cancel").setStyle(ButtonStyle.Secondary),
+    const { id } = preview;
+    if (!id) return reply;
+    const buttons = new ActionRowBuilder<ButtonBuilder>();
+    if (!blocked && preview.replacementLabel) buttons.addComponents(new ButtonBuilder()
+      .setCustomId(this.customId(id, "replace")).setLabel(preview.replacementLabel).setStyle(ButtonStyle.Danger));
+    else if (!blocked) buttons.addComponents(
+      new ButtonBuilder().setCustomId(this.customId(id, "add")).setLabel("Add").setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(this.customId(id, "name")).setLabel("Choose name").setStyle(ButtonStyle.Secondary),
     );
-    return { ...reply, components: [buttons] };
+    if (preview.framingToggle) buttons.addComponents(new ButtonBuilder()
+      .setCustomId(this.customId(id, preview.framingToggle))
+      .setLabel(preview.framingToggle === "square-crop" ? "Crop to square" : "Keep full frame")
+      .setStyle(ButtonStyle.Secondary));
+    buttons.addComponents(new ButtonBuilder().setCustomId(this.customId(id, "cancel")).setLabel("Cancel").setStyle(ButtonStyle.Secondary));
+    const components = [buttons];
+    if (preview.nudges?.length) components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(preview.nudges.map((kind) => new ButtonBuilder()
+      .setCustomId(this.customId(id, kind))
+      .setLabel(this.NUDGE_LABELS[kind])
+      .setStyle(ButtonStyle.Secondary))));
+    return { ...reply, components };
   }
 
   public get serverId(): ServerId | null {
@@ -105,6 +126,19 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     await this.interaction.showModal(modal);
   }
 
+  public async showPreviewUpdating(): Promise<void> {
+    if (!this.interaction.isButton()) throw new Error("An emote preview must be updated from a button.");
+    await this.interaction.update({ content: "Updating crop preview…", components: [] });
+  }
+
+  public async updatePreview(reply: EmoteAddPreview | APIEmbed): Promise<void> {
+    const hasEmbedLinks = this.interaction.appPermissions.has(PermissionFlagsBits.EmbedLinks);
+    const options = "originalName" in reply
+      ? DiscordJsEmoteAddInteraction.previewReply(reply, hasEmbedLinks)
+      : new DetailedSlashReply(reply).render(hasEmbedLinks);
+    await this.interaction.editReply({ content: "", embeds: [], attachments: [], components: [], ...options });
+  }
+
   public async defer(): Promise<void> {
     await this.interaction.deferReply({ flags: MessageFlags.Ephemeral });
   }
@@ -117,5 +151,9 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
 
   private static customId(id: string, kind: EmoteAddAction["kind"]): string {
     return `${this.PREFIX}:${id}:${kind}`;
+  }
+
+  private static isButtonKind(kind: string | undefined): kind is EmoteAddButtonKind {
+    return kind !== undefined && Object.hasOwn(this.BUTTON_KINDS, kind);
   }
 }

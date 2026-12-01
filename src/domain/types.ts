@@ -42,11 +42,17 @@ export interface DiscordEmoji {
   animated: boolean;
 }
 
+/** The string selects the center; an offset is measured in source pixels from the visible bounds. */
+export type SquareCropFraming = "square-crop" | { readonly offset: number };
+export type EmoteFraming = "full-frame" | SquareCropFraming;
+
 /** A 7TV emote an admin explicitly asked for; stays even if it leaves the Source Set. */
 export interface RequestedEmote {
   sevenTvEmoteId: SevenTvEmoteId;
   /** Name the admin asked for, if any. */
   requestedName?: string;
+  /** Older requests and requests without a crop default to full frame. */
+  framing?: EmoteFraming;
 }
 
 export type ProblemKind = "skipped" | "too-large" | "renamed-with-suffix" | "pending";
@@ -95,14 +101,14 @@ export type EmoteAddNameConflictReason = "emote-name-taken" | "emote-name-change
 export interface FeedbackMessage {
   level: "info" | "warning" | "error";
   text: string;
-  reason?: EmoteAddNameConflictReason | "emote-promotion-unavailable" | "emote-slot-changed";
+  reason?: EmoteAddNameConflictReason | "emote-promotion-unavailable" | "emote-slot-changed" | "emote-crop-unavailable";
 }
 
 /** What a sync did to a Server's emojis. */
 export type Change =
   | { type: "created"; name: string; animated: boolean; sevenTvEmoteId: SevenTvEmoteId; tier: ManagedTier }
   | { type: "renamed"; from: string; to: string }
-  | { type: "deleted"; name: string; reason: "removed" | "displaced" | "unlinked" | "trending-off" | "boost-lost" }
+  | { type: "deleted"; name: string; reason: "replaced" | "removed" | "displaced" | "unlinked" | "trending-off" | "boost-lost" }
   | { type: "reserved"; name: string };
 
 export interface SyncResult {
