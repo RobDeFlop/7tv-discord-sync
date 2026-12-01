@@ -65,6 +65,8 @@ All commands are for administrators only, and only you see the replies.
 
 The private `/emote add` and `/search` previews show the full frame by default. For a new rectangular emote, use **Crop to square** to preview a centered crop without stretching, then **Nudge left** / **Nudge right** for wide artwork or **Nudge up** / **Nudge down** for tall artwork. Each click moves the square within the artwork; wait for the updated preview before clicking again. Use **Keep full frame** to undo the crop and its position. Animated crops stay animated. Changing the preview does not save anything or replace an existing emoji.
 
+While the crop updates, the previous image stays visible with “Updating crop preview…” instead of buttons.
+
 Choose **Add** to upload the image shown with the displayed name, **Choose name** to upload it with a custom name, or **Cancel** to leave without adding anything. A saved crop and its position apply only to the Requested Emote on this Server. If an existing sync rule later recreates that emote, it uses the saved crop; saving a crop does not itself make sync restore deleted emojis.
 
 Names must be 2–32 characters and use only letters (A–Z), numbers, and underscores. The suggested name may already include a numeric suffix. If your custom name is taken, or the displayed name becomes taken before confirmation, the bot rejects it rather than adding a suffix. If the preview expires, repeat `/emote add` or `/search`.

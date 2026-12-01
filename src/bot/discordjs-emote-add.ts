@@ -120,9 +120,9 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     await this.interaction.showModal(modal);
   }
 
-  public async deferPreviewUpdate(): Promise<void> {
+  public async showPreviewUpdating(): Promise<void> {
     if (!this.interaction.isButton()) throw new Error("An emote preview must be updated from a button.");
-    await this.interaction.deferUpdate();
+    await this.interaction.update({ content: "Updating crop preview…", components: [] });
   }
 
   public async updatePreview(reply: EmoteAddPreview | APIEmbed): Promise<void> {

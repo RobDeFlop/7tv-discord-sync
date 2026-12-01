@@ -89,23 +89,24 @@ test("framing edits replace the private attachment and controls, including when 
   if (!(row instanceof ActionRowBuilder)) throw new Error("Expected emote preview buttons");
   const button = row.toJSON().components.find((component) => "label" in component && component.label === "Crop to square");
   const editReply = mock(async (_options: InteractionEditReplyOptions) => {});
-  const deferUpdate = mock(async () => {});
+  const update = mock(async (_options: InteractionEditReplyOptions) => {});
   const toggle = DiscordJsEmoteAddInteraction.from({
     isButton: () => true,
     customId: button && "custom_id" in button ? button.custom_id : undefined,
     appPermissions: new PermissionsBitField(PermissionFlagsBits.EmbedLinks),
-    deferUpdate,
+    update,
     editReply,
   } as unknown as Interaction);
   expect(toggle?.action.kind).toBe("square-crop");
-  await toggle?.deferPreviewUpdate();
+  await toggle?.showPreviewUpdating();
   const cropped = { bytes: new Uint8Array([4, 5]), animated: true };
   await toggle?.updatePreview({
     id: "new-preview-id", emoteUrl: preview.emoteUrl, originalName: preview.originalName,
     image: cropped, framingToggle: "full-frame", importError: "This image cannot be imported.",
   });
-  expect(deferUpdate).toHaveBeenCalledTimes(1);
+  expect(update.mock.calls).toEqual([[{ content: "Updating crop preview…", components: [] }]]);
   const edited = editReply.mock.calls[0]?.[0];
+  expect(edited?.content).toBe("");
   expect(edited?.attachments).toEqual([]);
   expect(edited?.files).toEqual([{ name: "preview.gif", attachment: Buffer.from(cropped.bytes) }]);
   const controls = edited?.components?.[0];

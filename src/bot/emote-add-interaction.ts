@@ -25,7 +25,7 @@ export abstract class EmoteAddInteraction {
   public abstract get isAdministrator(): boolean;
   public abstract get action(): EmoteAddAction;
   public abstract showNameForm(originalName: string): Promise<void>;
-  public abstract deferPreviewUpdate(): Promise<void>;
+  public abstract showPreviewUpdating(): Promise<void>;
   public abstract updatePreview(reply: EmoteAddPreview | APIEmbed): Promise<void>;
   public abstract defer(): Promise<void>;
   public abstract reply(embed: APIEmbed): Promise<void>;

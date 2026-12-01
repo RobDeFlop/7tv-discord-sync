@@ -101,7 +101,7 @@ export class EmoteAddPreviews {
   }
 
   private async changeFraming(request: EmoteAddInteraction, session: EmoteAddSession, framing: EmoteFraming): Promise<void> {
-    await request.deferPreviewUpdate();
+    await request.showPreviewUpdating();
     let preparation: EmoteAddPreparation;
     try {
       preparation = framing === "full-frame" ? session.fullFrame : await this.core.prepareEmoteCrop(session.serverId, session.fullFrame.emote, framing);

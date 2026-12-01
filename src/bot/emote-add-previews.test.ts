@@ -9,7 +9,7 @@ class Interaction extends EmoteAddInteraction {
   public readonly reply = mock(async (_embed: APIEmbed) => {});
   public readonly showNameForm = mock(async (_originalName: string) => {});
   public readonly defer = mock(async () => {});
-  public readonly deferPreviewUpdate = mock(async () => {});
+  public readonly showPreviewUpdating = mock(async () => {});
   public readonly updatePreview = mock(async (_reply: EmoteAddPreview | APIEmbed) => {});
 
   public constructor(
@@ -110,6 +110,26 @@ test.each(["add", "submit"] as const)("only %s confirms when it wins a button/fo
   expect(addEmote).toHaveBeenCalledWith("server", prepared, first === "add" ? undefined : "Valid");
   expect(winner.replyText).toContain("Added Name");
   expect(loser.replyText).toContain("no longer active");
+});
+
+test("the loading state is shown before rendering and stays until the crop finishes", async () => {
+  const { id, previews, prepareEmoteCrop } = setup(true);
+  const request = new Interaction(id, { kind: "square-crop" });
+  const visible = Promise.withResolvers<void>();
+  request.showPreviewUpdating.mockReturnValueOnce(visible.promise);
+  const render = Promise.withResolvers<EmoteAddPreparation>();
+  prepareEmoteCrop.mockReturnValueOnce(render.promise);
+
+  const update = previews.handleInteraction(request);
+  expect(request.showPreviewUpdating).toHaveBeenCalledTimes(1);
+  expect(prepareEmoteCrop).not.toHaveBeenCalled();
+  visible.resolve();
+  await Promise.resolve();
+  expect(prepareEmoteCrop).toHaveBeenCalledTimes(1);
+  expect(request.updatePreview).not.toHaveBeenCalled();
+  render.resolve({ feedback: { level: "error", text: "Cannot prepare this image." } });
+  await update;
+  expect(request.updatePreview).toHaveBeenCalledTimes(1);
 });
 
 test("an oversized crop cannot be approved, but full frame is still available", async () => {

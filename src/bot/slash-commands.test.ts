@@ -110,7 +110,7 @@ class FakeEmoteAddInteraction extends EmoteAddInteraction {
     this.embed = structuredClone(embed);
   }
 
-  public async deferPreviewUpdate(): Promise<void> {
+  public async showPreviewUpdating(): Promise<void> {
     this.deferred = true;
   }
 
