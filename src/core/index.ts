@@ -298,7 +298,6 @@ export class SyncCore {
   /** Used/free slots per quota and tier, plus problems. */
   public async status(server: ServerId): Promise<ServerStatus> {
     const synced = await this.session.load(server);
-    const quotas = await synced.quotas();
     const { state } = synced;
     const last = this.scheduler.lastUpdate(server);
     return {
@@ -306,8 +305,8 @@ export class SyncCore {
       manageExpressions: await this.discord.hasManageExpressions(server),
       writeQueue: this.discord.queueProgress(server),
       quotas: {
-        static: this.usage(synced, "static", quotas),
-        animated: this.usage(synced, "animated", quotas),
+        static: await this.tierUsage(synced, "static"),
+        animated: await this.tierUsage(synced, "animated"),
       },
       problems: [...state.problems],
       logChannelId: state.logChannelId,
@@ -316,14 +315,15 @@ export class SyncCore {
     };
   }
 
-  private usage(synced: SyncedServer, quota: Quota, quotas: ServerQuotas): TierUsage {
+  private async tierUsage(synced: SyncedServer, quota: Quota): Promise<TierUsage> {
+    const usage = await synced.usage(quota);
     const tierOf = new Map<string, Tier>(synced.state.managedEmotes.map((m) => [m.discordEmojiId, m.tier]));
     const byTier: Record<Tier, number> = { reserved: 0, requested: 0, source: 0, trending: 0 };
     const inQuota = synced.emojisIn(quota);
     for (const e of inQuota) byTier[tierOf.get(e.id) ?? "reserved"]++;
     return {
-      used: inQuota.length,
-      free: Math.max(0, quotas.limit() - inQuota.length),
+      used: usage.used,
+      free: usage.free(),
       byTier,
     };
   }
