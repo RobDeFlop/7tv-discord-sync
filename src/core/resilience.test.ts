@@ -95,6 +95,22 @@ describe("state survives unexpected errors", () => {
     expect(status.quotas.static.byTier).toMatchObject({ source: 2, reserved: 0 });
   });
 
+  test("a partial failure keeps written emojis Managed and the next sync finishes the rest", async () => {
+    const { discord, sevenTv, store, core, emotes } = setup();
+    emotes(["a", "b", "c"]);
+    sevenTv.setEmotes("setA", "Main", ["a", "b", "c"]);
+    discord.failCreatesAfter(S, 2, new Error("boom"));
+    await expect(core.linkSourceSet(S, userLink("u1"))).rejects.toThrow("boom");
+    const written = (await store.load(S)).managedEmotes.map((m) => m.sevenTvEmoteId).sort();
+    expect(written).toEqual(["a", "b"]);
+
+    discord.allowCreates(S);
+    const result = await core.reconcile(S);
+    expect(result.changes).toEqual([expect.objectContaining({ type: "created", sevenTvEmoteId: "c" })]);
+    expect(discord.emojis(S).map((e) => e.name).sort()).toEqual(["AA", "BB", "CC"]);
+    expect((await store.load(S)).managedEmotes).toHaveLength(3);
+  });
+
   test("Trending Fill persists Managed Emotes created before an upload fails", async () => {
     const { discord, sevenTv, core, emotes } = setup();
     emotes(["a", "b"]);

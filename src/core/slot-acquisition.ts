@@ -4,7 +4,7 @@ import {
   EmoteAddNameConflictError,
   EmoteAddSlotChangedError,
   EmoteNamer,
-  ManagedEmote,
+  type ManagedEmote,
   ServerQuotas,
   type DiscordEmojiId,
   type EmojiImage,
@@ -95,9 +95,8 @@ export class SlotAcquisition {
     const victim = displace ? await synced.removeManaged(displace, report, "displaced") : undefined;
     if (victim && displace) report.say("warning", `${victim.name} (${displace.tier}) was removed to make room for ${emote.name}.`);
 
-    let created;
     try {
-      created = await synced.createEmoji(name, result.image);
+      await synced.place(name, result.image, { sevenTvEmoteId: emote.id, tier, quota }, report);
     } catch (cause) {
       if (!victim || !displace) throw cause;
       // An upload failure does not undo a Discord delete. Record the lost Managed Emote
@@ -110,11 +109,8 @@ export class SlotAcquisition {
 
     const suffixedFrom = placement.suffixed ? wanted : approval?.suffixedFrom;
     const problem = suffixedFrom === undefined ? undefined : `The name ${suffixedFrom} was taken, so the emote was added as ${name}.`;
-    ledger.placed(emote.id);
     if (problem) SlotAcquisition.recordSuffix(synced, report, emote.id, problem);
     else ledger.renamedWithoutSuffix(emote.id);
-    synced.state.addManagedEmote(new ManagedEmote(created.id, emote.id, tier, quota));
-    report.change({ type: "created", name, animated: emote.animated, sevenTvEmoteId: emote.id, tier });
     return { kind: "placed", name };
   }
 

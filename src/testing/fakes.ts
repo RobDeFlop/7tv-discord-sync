@@ -71,6 +71,26 @@ export class FakeDiscord extends DiscordPort {
 
   public allowCreates(id: ServerId): void {
     this.createFailures.delete(id);
+    this.transientCreateFailures.delete(id);
+  }
+
+  private readonly transientCreateFailures = new Map<ServerId, Error[]>();
+
+  /** Make the next creates fail with `errors`, one per attempt, then let creates work again. */
+  public failNextCreates(id: ServerId, ...errors: Error[]): void {
+    this.transientCreateFailures.set(id, errors);
+  }
+
+  private readonly deleteFailures = new Map<ServerId, Error[]>();
+
+  /** Make the next deletes fail with `errors`, one per attempt, then let deletes work again. */
+  public failNextDeletes(id: ServerId, ...errors: Error[]): void {
+    this.deleteFailures.set(id, errors);
+  }
+
+  /** Forget an emoji's image, as if it could no longer be downloaded. */
+  public forgetEmojiImage(emojiId: DiscordEmojiId): void {
+    this.images.delete(emojiId);
   }
 
   private quotaLookupCount = 0;
@@ -132,6 +152,8 @@ export class FakeDiscord extends DiscordPort {
   public async createEmoji(id: ServerId, emoji: { name: string; image: EmojiImage }): Promise<DiscordEmoji> {
     const s = this.server(id);
     this.assertCanManage(id);
+    const transient = this.transientCreateFailures.get(id)?.shift();
+    if (transient) throw transient;
     const failure = this.createFailures.get(id);
     if (failure) {
       if (failure.remaining <= 0) throw failure.error;
@@ -158,6 +180,8 @@ export class FakeDiscord extends DiscordPort {
 
   public async deleteEmoji(id: ServerId, emojiId: string): Promise<void> {
     this.assertCanManage(id);
+    const failure = this.deleteFailures.get(id)?.shift();
+    if (failure) throw failure;
     this.removeEmojiByHand(id, emojiId);
   }
 
