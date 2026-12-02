@@ -4,7 +4,8 @@ import sharp from "sharp";
 import { Command, SyncCore } from "../core/index.ts";
 import type { ServerId } from "../domain/index.ts";
 import { ImagePipeline } from "../image/pipeline.ts";
-import { FakeDiscord, FakeSevenTv, FakeStore, MAX_EMOJI_BYTES } from "../testing/fakes.ts";
+import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { DiscordPort } from "../ports/index.ts";
 import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddPreview } from "./emote-add-interaction.ts";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
@@ -265,7 +266,7 @@ describe("/emote add preview", () => {
   test("oversized images still show a preview and cannot be imported or write status", async () => {
     const { discord, sevenTv, store, run } = setup();
     sevenTv.renameEmote("e1", "Original Name");
-    sevenTv.setImageSize("e1", MAX_EMOJI_BYTES + 1);
+    sevenTv.setImageSize("e1", DiscordPort.EMOJI_MAX_BYTES + 1);
 
     const request = await run("emote add", { link: EMOTE_LINK });
 

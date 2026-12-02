@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { SyncCore } from "./index.ts";
-import { FakeDiscord, FakeSevenTv, FakeStore, MAX_EMOJI_BYTES } from "../testing/fakes.ts";
+import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { DiscordPort } from "../ports/index.ts";
 import { prepareRequestedEmote } from "../testing/requested-emotes.ts";
 
 const S = "server-1";
@@ -294,7 +295,7 @@ describe("Requested Emote preparation and confirmation", () => {
     await core.linkSourceSet(S, userLink);
     const [existing] = discord.emojis(S);
     if (!existing) throw new Error("Expected a Source Set emoji");
-    sevenTv.setImageSize("a", MAX_EMOJI_BYTES + 1);
+    sevenTv.setImageSize("a", DiscordPort.EMOJI_MAX_BYTES + 1);
     const { prepared } = await prepare();
     discord.removeEmojiByHand(S, existing.id);
     sevenTv.setImageSize("a", 1024);

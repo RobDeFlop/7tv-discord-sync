@@ -4,7 +4,8 @@ import {
   PreparedEmoteUpload,
   SyncCore,
 } from "./index.ts";
-import { FakeDiscord, FakeSevenTv, FakeStore, MAX_EMOJI_BYTES } from "../testing/fakes.ts";
+import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { DiscordPort } from "../ports/index.ts";
 
 const SERVER = "server-1";
 
@@ -36,7 +37,7 @@ test("an oversized image returns a preview and an import failure instead of a pr
   discord.addServer(SERVER);
   const sevenTv = new FakeSevenTv();
   const emote = { id: "e1", name: "Oversized", animated: true };
-  sevenTv.addEmote(emote, { imageBytes: MAX_EMOJI_BYTES + 1 });
+  sevenTv.addEmote(emote, { imageBytes: DiscordPort.EMOJI_MAX_BYTES + 1 });
   const core = new SyncCore(sevenTv, discord, new FakeStore());
 
   expect(await core.prepareEmoteAdd(SERVER, "https://7tv.app/emotes/e1")).toEqual({
