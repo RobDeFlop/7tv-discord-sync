@@ -4,6 +4,7 @@ import {
   SyncCore,
 } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { SquareCropWindow } from "../domain/index.ts";
 import { DiscordPort } from "../ports/index.ts";
 
 const SERVER = "server-1";
@@ -53,13 +54,13 @@ test("an oversized croppable image is not importable but keeps its preview and c
   const sevenTv = new FakeSevenTv();
   const emote = { id: "e1", name: "Oversized", animated: true };
   sevenTv.addEmote(emote);
-  const cropWindow = { axis: "horizontal", maxOffset: 4, offset: 2 } as const;
-  const previewImage = { bytes: Uint8Array.of(7), animated: false };
-  spyOn(sevenTv, "downloadImage").mockResolvedValue({ ok: false, reason: "too-large", previewImage, cropWindow });
+  const cropWindow = new SquareCropWindow("horizontal", 4, 2);
+  sevenTv.setImageSize("e1", DiscordPort.EMOJI_MAX_BYTES + 1);
+  sevenTv.setArtworkSize("e1", 8, 4);
   const core = new SyncCore(sevenTv, discord, new FakeStore());
 
   expect(await core.prepareEmoteAdd(SERVER, "https://7tv.app/emotes/e1")).toEqual({
-    kind: "not-importable", reason: "too-large", emote, previewImage, cropWindow,
+    kind: "not-importable", reason: "too-large", emote, previewImage: { bytes: new Uint8Array(1024), animated: false }, cropWindow,
   });
 });
 
