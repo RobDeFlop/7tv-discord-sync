@@ -72,6 +72,28 @@ describe("boost level drops", () => {
   });
 });
 
+describe("boost level drops, animated quota", () => {
+  test("shrinks only the animated quota, by Precedence; static emotes and Reserved Slots stay", async () => {
+    const { discord, sevenTv, core, emotes, named, hand } = setup(1); // 100 each
+    hand(10, true);
+    hand(60);
+    for (const id of emotes("req", 20, true)) await addRequestedEmote(core, S, id);
+    sevenTv.setEmotes("setA", "A", emotes("src", 40, true));
+    await core.linkSourceSet(S, `https://7tv.app/users/u1`);
+    expect(discord.emojis(S).filter((e) => e.animated)).toHaveLength(70);
+
+    discord.setBoostLevel(S, 0); // 50 each: 10 reserved + 20 requested leave 20 for 40 source
+    const r = await core.reconcile(S);
+
+    expect(discord.emojis(S).filter((e) => e.animated)).toHaveLength(50);
+    expect(discord.emojis(S).filter((e) => !e.animated)).toHaveLength(60);
+    expect(named("handa")).toBe(10);
+    expect(named("req")).toBe(20);
+    expect(named("src")).toBe(20);
+    expect(r.feedback.some((f) => f.level === "warning" && /animated emoji limit/i.test(f.text))).toBe(true);
+  });
+});
+
 describe("boost level rises", () => {
   test("pending Source Set emotes fill the new slots before Trending Fill", async () => {
     const { discord, sevenTv, core, emotes, named, hand } = setup(0);

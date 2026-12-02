@@ -192,6 +192,52 @@ describe("Displacement by Precedence", () => {
   });
 });
 
+describe.each([false, true])("quota edge cases (animated: %p)", (animated) => {
+  const label = animated ? "animated" : "static";
+  const other = !animated;
+
+  test(`the last free ${label} slot takes a Requested Emote without a Displacement`, async () => {
+    const { discord, store, sevenTv, core, names } = setup();
+    const state = await store.load(S);
+    const trend = discord.seedEmoji(S, { name: "trendEmote", animated });
+    state.addManagedEmote(new ManagedEmote(trend.id, "t1", "trending", animated ? "animated" : "static"));
+    await store.save(S, state);
+    for (let i = 0; i < 48; i++) discord.seedEmoji(S, { name: `hand${i}`, animated });
+    sevenTv.addEmote({ id: "e1", name: "Fresh", animated });
+    const r = await addRequestedEmote(core, S, "e1");
+    expect(errors(r)).toEqual([]);
+    expect(r.feedback.some((f) => f.level === "warning")).toBe(false);
+    expect(names(animated)).toContain("trendEmote");
+    expect(names(animated)).toContain("Fresh");
+    expect(names(animated)).toHaveLength(50);
+  });
+
+  test(`a full ${label} quota displaces within it only, and refuses when only Reserved Slots are left`, async () => {
+    const { discord, store, sevenTv, core, names } = setup();
+    const state = await store.load(S);
+    const trend = discord.seedEmoji(S, { name: "trendEmote", animated });
+    state.addManagedEmote(new ManagedEmote(trend.id, "t1", "trending", animated ? "animated" : "static"));
+    await store.save(S, state);
+    for (let i = 0; i < 49; i++) discord.seedEmoji(S, { name: `hand${i}`, animated });
+    const lowerElsewhere = discord.seedEmoji(S, { name: "otherQuota", animated: other });
+    const st = await store.load(S);
+    st.addManagedEmote(new ManagedEmote(lowerElsewhere.id, "t2", "trending", other ? "animated" : "static"));
+    await store.save(S, st);
+    sevenTv.addEmote({ id: "a", name: "newa", animated });
+    sevenTv.addEmote({ id: "b", name: "newb", animated });
+
+    const r1 = await addRequestedEmote(core, S, "a");
+    expect(errors(r1)).toEqual([]);
+    expect(r1.feedback.some((f) => f.level === "warning")).toBe(true);
+    expect(names(animated)).not.toContain("trendEmote");
+    expect(names(other)).toContain("otherQuota");
+
+    const r2 = await addRequestedEmote(core, S, "b");
+    expect(errors(r2)).toHaveLength(1);
+    expect(names(animated)).toHaveLength(50);
+  });
+});
+
 describe("remove", () => {
   test("removes a Managed Emote", async () => {
     const { sevenTv, core, names } = setup();

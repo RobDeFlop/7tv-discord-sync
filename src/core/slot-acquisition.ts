@@ -145,8 +145,7 @@ export class SlotAcquisition {
 
   private async plan(synced: SyncedServer, emote: SevenTvEmote, tier: ManagedTier) {
     const quota = ServerQuotas.quotaOf(emote.animated);
-    const quotas = await synced.quotas();
-    return { quota, plan: synced.state.planSlot(quota, tier, synced.usedIn(quota), quotas.limit()) };
+    return { quota, plan: synced.state.planSlot(quota, tier, await synced.usage(quota)) };
   }
 
   private static placementName(synced: SyncedServer, wanted: string, ignore?: DiscordEmojiId) {
