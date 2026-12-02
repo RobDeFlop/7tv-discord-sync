@@ -279,7 +279,7 @@ describe("Requested Emote preparation and confirmation", () => {
     const outcomes = await Promise.all([core.addEmote(S, first, "Same"), core.addEmote(S, second, "same")]);
     expect(outcomes.flatMap(({ changes }) => changes)).toHaveLength(1);
     const errors = outcomes.flatMap(({ feedback }) => feedback).filter(({ level }) => level === "error");
-    expect(errors).toMatchObject([{ reason: "emote-name-taken", retry: "and choose another name." }]);
+    expect(errors).toMatchObject([{ reason: "emote-name-taken" }]);
     expect(names()).toHaveLength(1);
   });
 
@@ -290,7 +290,7 @@ describe("Requested Emote preparation and confirmation", () => {
     const [existing] = discord.emojis(S);
     if (!existing) throw new Error("Expected a Source Set emoji");
     await discord.renameEmoji(S, existing.id, "Changed");
-    expect((await core.addEmote(S, prepared)).feedback[0]).toMatchObject({ reason: "emote-name-changed", retry: "to review the name." });
+    expect((await core.addEmote(S, prepared)).feedback[0]).toMatchObject({ reason: "emote-name-changed" });
     expect((await store.load(S)).findManaged("a")?.tier).toBe("source");
   });
 

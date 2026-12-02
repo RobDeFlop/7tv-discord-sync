@@ -1,6 +1,5 @@
 import {
   type EmoteFraming,
-  type FeedbackMessage,
   type SevenTvEmote,
   type SevenTvUserId,
   type ServerId,
@@ -32,10 +31,6 @@ import type { SyncedServer } from "./synced-server.ts";
 export * from "./commands/index.ts";
 export type { SyncObserver, SyncUpdate } from "./sync-scheduler.ts";
 export type { ConfirmableEmoteProposal, RequestedEmoteProposal, UploadProposal } from "./requested-emote-proposal.ts";
-
-export interface EmoteAddConfirmation extends SyncResult {
-  feedback: (FeedbackMessage & { retry?: string })[];
-}
 
 /** The sync core's public interface. */
 export class SyncCore {
@@ -94,26 +89,9 @@ export class SyncCore {
     return this.apply(server, new LinkSourceSetCommand(link, this.sevenTv), observer);
   }
 
-  /** Confirm the exact preview or return typed feedback with retry guidance. */
-  public async addEmote(server: ServerId, proposal: ConfirmableEmoteProposal, name?: string): Promise<EmoteAddConfirmation> {
-    const result = await this.apply(server, new AddEmoteCommand(proposal, name, this.proposals));
-    return {
-      ...result,
-      feedback: result.feedback.map((message) => {
-        const retry = SyncCore.emoteAddRetry(message.reason);
-        return retry ? { ...message, retry } : message;
-      }),
-    };
-  }
-
-  private static emoteAddRetry(reason: FeedbackMessage["reason"]): string | undefined {
-    switch (reason) {
-      case "emote-name-taken": return "and choose another name.";
-      case "emote-name-changed": return "to review the name.";
-      case "emote-promotion-unavailable":
-      case "emote-crop-unavailable": return "to start over.";
-      case "emote-slot-changed": return "to review the slot.";
-    }
+  /** Confirm the exact preview, or return typed feedback whose `reason` tells the caller how an admin can retry. */
+  public addEmote(server: ServerId, proposal: ConfirmableEmoteProposal, name?: string): Promise<SyncResult> {
+    return this.apply(server, new AddEmoteCommand(proposal, name, this.proposals));
   }
 
   public removeEmote(server: ServerId, name: string): Promise<SyncResult> {

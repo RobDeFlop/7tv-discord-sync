@@ -19,7 +19,7 @@ import { TrendingSlashCommand } from "./commands/trending-slash-command.ts";
 import type { EmoteAddInteraction } from "./emote-add-interaction.ts";
 import { FeedbackRouter, type LogChannel } from "./feedback-router.ts";
 import type { SlashCommand, SlashOption } from "./slash-command.ts";
-import type { SlashRequest } from "./slash-request.ts";
+import { SlashReplies, type SlashRequest } from "./slash-request.ts";
 
 /** Knows every slash command: builds what is registered with Discord and routes a request to its command. */
 export class SlashCommandRegistry {
@@ -44,7 +44,7 @@ export class SlashCommandRegistry {
 
   public async handle(request: SlashRequest): Promise<void> {
     const command = this.commands.get(request.commandPath);
-    if (!command) return request.reply(FeedbackRouter.refusal("Unknown command."));
+    if (!command) return request.reply(SlashReplies.embed(FeedbackRouter.refusal("Unknown command.")));
     return command.handle(request);
   }
 

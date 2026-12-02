@@ -6,7 +6,8 @@ import type { ServerId } from "../domain/index.ts";
 import { ImagePipeline } from "../image/pipeline.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { DiscordPort } from "../ports/index.ts";
-import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddPreview } from "./emote-add-interaction.ts";
+import { EmoteAddInteraction, type EmoteAddAction } from "./emote-add-interaction.ts";
+import type { EmoteAddPreview } from "./emote-add-preview.ts";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
@@ -66,20 +67,21 @@ class FakeRequest extends SlashRequest {
   }
 
   public get preview(): EmoteAddPreview | undefined {
-    return this.replies.find((reply) => "originalName" in reply);
+    for (const reply of this.replies) if (reply.kind === "emote-add-preview") return reply.preview;
+    return undefined;
   }
 
   /** Card replies as the text fallback reads; previews are left out. */
   public get text(): string {
-    return this.replyHistory.flatMap((reply) => "originalName" in reply ? [] : [new DetailedSlashReply(reply).text()]).join("\n");
+    return this.replyHistory.flatMap((reply) => reply.kind === "embed" ? [new DetailedSlashReply(reply.embed).text()] : []).join("\n");
   }
 
   public get embed(): APIEmbed {
     const [reply] = this.replies;
-    if (!reply || "originalName" in reply || this.replyHistory.length !== 1) {
+    if (reply?.kind !== "embed" || this.replyHistory.length !== 1) {
       throw new Error("Expected one embed reply");
     }
-    return reply;
+    return reply.embed;
   }
 }
 
@@ -115,9 +117,9 @@ class FakeEmoteAddInteraction extends EmoteAddInteraction {
     this.deferred = true;
   }
 
-  public async updatePreview(reply: EmoteAddPreview | APIEmbed): Promise<void> {
-    if ("originalName" in reply) this.preview = structuredClone(reply);
-    else this.embed = structuredClone(reply);
+  public async updatePreview(reply: SlashReply): Promise<void> {
+    if (reply.kind === "emote-add-preview") this.preview = structuredClone(reply.preview);
+    else this.embed = structuredClone(reply.embed);
   }
 
   public get text(): string {
@@ -128,19 +130,19 @@ class FakeEmoteAddInteraction extends EmoteAddInteraction {
 test("FakeRequest snapshots embed replies and returns independent copies", async () => {
   const req = new FakeRequest("sync");
   const embed = { title: "Sync queued", footer: { text: "Check status" } };
-  await req.reply(embed);
+  await req.reply({ kind: "embed", embed });
 
   embed.title = "Changed input";
   embed.footer.text = "Changed input footer";
-  const expected = [{ title: "Sync queued", footer: { text: "Check status" } }];
+  const expected: SlashReply[] = [{ kind: "embed", embed: { title: "Sync queued", footer: { text: "Check status" } } }];
   const replies = req.replies;
   expect(replies).toEqual(expected);
 
   const recordedEmbed = replies[0];
-  if (!recordedEmbed || "originalName" in recordedEmbed) {
+  if (recordedEmbed?.kind !== "embed") {
     throw new Error("Expected an embed reply");
   }
-  recordedEmbed.footer!.text = "Changed returned footer";
+  recordedEmbed.embed.footer!.text = "Changed returned footer";
   expect(req.replies).toEqual(expected);
 });
 

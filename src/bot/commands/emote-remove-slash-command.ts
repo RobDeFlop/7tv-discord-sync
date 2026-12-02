@@ -1,8 +1,7 @@
-import type { APIEmbed } from "discord.js";
 import { FeedbackRouter } from "../feedback-router.ts";
 import type { ServerId } from "../../domain/index.ts";
 import { SlashCommand, type SlashOption } from "../slash-command.ts";
-import type { SlashRequest } from "../slash-request.ts";
+import { SlashReplies, type SlashReply, type SlashRequest } from "../slash-request.ts";
 
 /** /emote remove <name> */
 export class EmoteRemoveSlashCommand extends SlashCommand {
@@ -12,8 +11,8 @@ export class EmoteRemoveSlashCommand extends SlashCommand {
     { name: "name", description: "Emoji name", type: "string", required: true },
   ];
 
-  protected override async run(server: ServerId, request: SlashRequest): Promise<APIEmbed> {
+  protected override async run(server: ServerId, request: SlashRequest): Promise<SlashReply> {
     const { feedback } = await this.core.removeEmote(server, this.requiredString(request, "name"));
-    return FeedbackRouter.card(feedback);
+    return SlashReplies.embed(FeedbackRouter.card(feedback));
   }
 }

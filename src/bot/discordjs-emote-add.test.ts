@@ -33,7 +33,7 @@ test.each([true, false])("private preview preserves the names, link and confirma
   const request = new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction);
   await request.defer();
   const slotNotice = "Adding this emote could remove a lower-precedence Managed Emote.";
-  await request.reply({ ...preview, slotNotice });
+  await request.reply({ kind: "emote-add-preview", preview: { ...preview, slotNotice } });
   expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
   const [reply] = interaction.editReply.mock.calls[0]!;
   if (hasEmbedLinks) {
@@ -122,8 +122,11 @@ test("framing edits replace the private attachment and controls, including when 
   await toggle?.showPreviewUpdating();
   const cropped = { bytes: new Uint8Array([4, 5]), animated: true };
   await toggle?.updatePreview({
-    id: "new-preview-id", emoteUrl: preview.emoteUrl, originalName: preview.originalName,
-    image: cropped, framingToggle: "full-frame", importError: "This image cannot be imported.",
+    kind: "emote-add-preview",
+    preview: {
+      id: "new-preview-id", emoteUrl: preview.emoteUrl, originalName: preview.originalName,
+      image: cropped, framingToggle: "full-frame", importError: "This image cannot be imported.",
+    },
   });
   expect(update.mock.calls).toEqual([[{ content: "Updating crop preview…", components: [] }]]);
   const edited = editReply.mock.calls[0]?.[0];

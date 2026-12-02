@@ -1,4 +1,5 @@
-import type { ConfirmableEmoteProposal, EmoteAddConfirmation, SyncCore } from "../core/index.ts";
+import type { ConfirmableEmoteProposal, SyncCore } from "../core/index.ts";
+import type { SyncResult } from "../domain/index.ts";
 
 /** Prepare a Requested Emote by id, failing the test when 7TV cannot produce an importable preview. */
 export async function prepareRequestedEmote(core: SyncCore, server: string, id: string): Promise<ConfirmableEmoteProposal> {
@@ -8,6 +9,6 @@ export async function prepareRequestedEmote(core: SyncCore, server: string, id: 
 }
 
 /** Request an emote by id through the public prepare and confirm entry points. */
-export async function addRequestedEmote(core: SyncCore, server: string, id: string, name?: string): Promise<EmoteAddConfirmation> {
+export async function addRequestedEmote(core: SyncCore, server: string, id: string, name?: string): Promise<SyncResult> {
   return core.addEmote(server, await prepareRequestedEmote(core, server, id), name);
 }
