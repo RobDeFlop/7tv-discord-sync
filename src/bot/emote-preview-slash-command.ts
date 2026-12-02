@@ -1,4 +1,4 @@
-import type { EmoteAddPreparation, SyncCore } from "../core/index.ts";
+import type { RequestedEmoteProposal, SyncCore } from "../core/index.ts";
 import type { ServerId } from "../domain/index.ts";
 import type { EmoteAddPreviews } from "./emote-add-previews.ts";
 import { SlashCommand } from "./slash-command.ts";
@@ -14,5 +14,5 @@ export abstract class EmotePreviewSlashCommand extends SlashCommand {
     return this.previews.open(serverId, request.userId, this.path, preparation);
   }
 
-  protected abstract prepare(serverId: ServerId, request: SlashRequest): Promise<EmoteAddPreparation>;
+  protected abstract prepare(serverId: ServerId, request: SlashRequest): Promise<RequestedEmoteProposal>;
 }

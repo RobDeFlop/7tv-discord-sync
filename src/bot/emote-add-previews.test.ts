@@ -1,6 +1,6 @@
 import { expect, mock, spyOn, test } from "bun:test";
 import type { APIEmbed } from "discord.js";
-import { PreparedEmoteUpload, type EmoteAddConfirmation, type EmoteAddPreparation } from "../core/index.ts";
+import type { EmoteAddConfirmation, RequestedEmoteProposal, UploadProposal } from "../core/index.ts";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddPreview } from "./emote-add-interaction.ts";
 import { EmoteAddPreviews } from "./emote-add-previews.ts";
@@ -30,12 +30,12 @@ class Interaction extends EmoteAddInteraction {
 
 function setup(croppable?: true) {
   const addEmote = mock(async (): Promise<EmoteAddConfirmation> => ({ changes: [], feedback: [{ level: "info", text: "Added Name." }] }));
-  const prepareEmoteCrop = mock(async (): Promise<EmoteAddPreparation> => ({ feedback: { level: "error", text: "No crop" } }));
+  const prepareEmoteCrop = mock(async (): Promise<RequestedEmoteProposal> => ({ kind: "refused", feedback: { level: "error", text: "No crop" } }));
   const previews = new EmoteAddPreviews({ addEmote, prepareEmoteCrop });
   const emote = { id: "emote", name: "Original Name", animated: false };
   const previewImage = { bytes: new Uint8Array([1, 2, 3]), animated: false };
-  const prepared = new PreparedEmoteUpload(emote, "Original_Name", previewImage);
-  const reply = previews.open("server", "admin", "search", { emote, previewImage, prepared, slotNotice: "Slot notice", cropWindow: croppable ? { axis: "horizontal", offset: 2, maxOffset: 4 } : undefined });
+  const prepared: UploadProposal = { kind: "upload", emote, previewImage, defaultName: "Original_Name", framing: "full-frame", approvedDisplacement: null, defaultNameWasSuffixed: false, slotNotice: "Slot notice", cropWindow: croppable ? { axis: "horizontal", offset: 2, maxOffset: 4 } : undefined };
+  const reply = previews.open("server", "admin", "search", prepared);
   if (!("originalName" in reply) || reply.id === undefined) throw new Error("Expected an actionable preview");
   return { addEmote, previews, prepareEmoteCrop, prepared, reply, id: reply.id };
 }
@@ -117,7 +117,7 @@ test("the loading state is shown before rendering and stays until the crop finis
   const request = new Interaction(id, { kind: "square-crop" });
   const visible = Promise.withResolvers<void>();
   request.showPreviewUpdating.mockReturnValueOnce(visible.promise);
-  const render = Promise.withResolvers<EmoteAddPreparation>();
+  const render = Promise.withResolvers<RequestedEmoteProposal>();
   prepareEmoteCrop.mockReturnValueOnce(render.promise);
 
   const update = previews.handleInteraction(request);
@@ -127,7 +127,7 @@ test("the loading state is shown before rendering and stays until the crop finis
   await Promise.resolve();
   expect(prepareEmoteCrop).toHaveBeenCalledTimes(1);
   expect(request.updatePreview).not.toHaveBeenCalled();
-  render.resolve({ feedback: { level: "error", text: "Cannot prepare this image." } });
+  render.resolve({ kind: "refused", feedback: { level: "error", text: "Cannot prepare this image." } });
   await update;
   expect(request.updatePreview).toHaveBeenCalledTimes(1);
 });
@@ -135,7 +135,7 @@ test("the loading state is shown before rendering and stays until the crop finis
 test("an oversized crop cannot be approved, but full frame is still available", async () => {
   const { addEmote, id, prepared, previews, prepareEmoteCrop, reply } = setup(true);
   const previewImage = { bytes: new Uint8Array([9]), animated: true };
-  prepareEmoteCrop.mockResolvedValueOnce({ emote: prepared.emote, importFailure: "too-large", previewImage });
+  prepareEmoteCrop.mockResolvedValueOnce({ kind: "not-importable", reason: "too-large", emote: prepared.emote, previewImage });
   const toggle = new Interaction(id, { kind: "square-crop" });
   await previews.handleInteraction(toggle);
   const shown = toggle.updatePreview.mock.calls[0]?.[0];
@@ -154,8 +154,8 @@ test("an oversized crop cannot be approved, but full frame is still available", 
 
 test.each(["cancel", "expire"] as const)("a cropped preview cannot commit after %s", async (end) => {
   const { addEmote, id, prepared, previews, prepareEmoteCrop } = setup(true);
-  const crop = new PreparedEmoteUpload(prepared.emote, prepared.defaultName, prepared.uploadImage, null, false, "square-crop");
-  prepareEmoteCrop.mockResolvedValueOnce({ emote: crop.emote, prepared: crop, previewImage: crop.uploadImage });
+  const crop: UploadProposal = { ...prepared, framing: "square-crop", cropWindow: undefined };
+  prepareEmoteCrop.mockResolvedValueOnce(crop);
   const toggle = new Interaction(id, { kind: "square-crop" });
   const start = Date.now();
   const clock = spyOn(Date, "now").mockReturnValue(start + 4 * 60_000);
@@ -177,8 +177,8 @@ test.each(["cancel", "expire"] as const)("a cropped preview cannot commit after 
 
 test.each(["add", "submit"] as const)("%s can only confirm the displayed nudge revision", async (kind) => {
   const { addEmote, id, prepared, previews, prepareEmoteCrop } = setup(true);
-  const crop = new PreparedEmoteUpload(prepared.emote, prepared.defaultName, prepared.uploadImage, null, false, "square-crop");
-  prepareEmoteCrop.mockResolvedValueOnce({ emote: crop.emote, prepared: crop, previewImage: crop.uploadImage,
+  const crop: UploadProposal = { ...prepared, framing: "square-crop", cropWindow: undefined };
+  prepareEmoteCrop.mockResolvedValueOnce({ ...crop,
     cropWindow: { axis: "horizontal", offset: 2, maxOffset: 4 } });
   const toggle = new Interaction(id, { kind: "square-crop" });
   await previews.handleInteraction(toggle);
@@ -186,7 +186,7 @@ test.each(["add", "submit"] as const)("%s can only confirm the displayed nudge r
   if (!centered || !("originalName" in centered) || !centered.id) throw new Error("Expected an active crop");
   await previews.handleInteraction(new Interaction(centered.id, { kind: "name" }));
 
-  const render = Promise.withResolvers<EmoteAddPreparation>();
+  const render = Promise.withResolvers<RequestedEmoteProposal>();
   prepareEmoteCrop.mockReturnValueOnce(render.promise);
   const edited = Promise.withResolvers<void>();
   const editing = Promise.withResolvers<EmoteAddPreview>();
@@ -206,9 +206,9 @@ test.each(["add", "submit"] as const)("%s can only confirm the displayed nudge r
   }
   expect(prepareEmoteCrop).toHaveBeenCalledTimes(2);
   expect(prepareEmoteCrop).toHaveBeenLastCalledWith("server", crop.emote, { offset: 3 });
-  const shifted = new PreparedEmoteUpload(crop.emote, crop.defaultName, { animated: true, bytes: Uint8Array.of(9) }, null, false, { offset: 3 });
-  render.resolve({ emote: shifted.emote, prepared: shifted, previewImage: shifted.uploadImage,
-    cropWindow: { axis: "horizontal", offset: 3, maxOffset: 4 } });
+  const shifted: UploadProposal = { ...crop, previewImage: { animated: true, bytes: Uint8Array.of(9) }, framing: { offset: 3 },
+    cropWindow: { axis: "horizontal", offset: 3, maxOffset: 4 } };
+  render.resolve(shifted);
   const next = await editing.promise;
   if (!next.id) throw new Error("Expected new controls");
   const early = new Interaction(next.id, action);
@@ -218,7 +218,7 @@ test.each(["add", "submit"] as const)("%s can only confirm the displayed nudge r
   edited.resolve();
   await update;
   expect(nudge.updatePreview).toHaveBeenCalledTimes(1);
-  expect(next.image).toEqual(shifted.uploadImage);
+  expect(next.image).toEqual(shifted.previewImage);
   if (kind === "submit") await previews.handleInteraction(new Interaction(next.id, { kind: "name" }));
   await previews.handleInteraction(new Interaction(next.id, action));
   expect(addEmote).toHaveBeenCalledTimes(1);

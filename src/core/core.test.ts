@@ -1,7 +1,6 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   ConfigureLogChannelCommand,
-  PreparedEmoteUpload,
   SyncCore,
 } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
@@ -32,7 +31,7 @@ test("config command stores the log channel and returns feedback", async () => {
   expect((await core.status(SERVER)).logChannelId).toBe("chan-9");
 });
 
-test("an oversized image returns a preview and an import failure instead of a prepared add", async () => {
+test("an oversized image returns a preview and an import failure instead of a confirmable proposal", async () => {
   const discord = new FakeDiscord();
   discord.addServer(SERVER);
   const sevenTv = new FakeSevenTv();
@@ -43,33 +42,48 @@ test("an oversized image returns a preview and an import failure instead of a pr
   expect(await core.prepareEmoteAdd(SERVER, "https://7tv.app/emotes/e1")).toEqual({
     emote,
     previewImage: { bytes: new Uint8Array(1024), animated: false },
-    importFailure: "too-large",
+    kind: "not-importable",
+    reason: "too-large",
   });
 });
 
-test("a prepared upload protects emote metadata and image bytes from mutation", async () => {
+test("an oversized croppable image is not importable but keeps its preview and crop offer", async () => {
+  const discord = new FakeDiscord();
+  discord.addServer(SERVER);
+  const sevenTv = new FakeSevenTv();
+  const emote = { id: "e1", name: "Oversized", animated: true };
+  sevenTv.addEmote(emote);
+  const cropWindow = { axis: "horizontal", maxOffset: 4, offset: 2 } as const;
+  const previewImage = { bytes: Uint8Array.of(7), animated: false };
+  spyOn(sevenTv, "downloadImage").mockResolvedValue({ ok: false, reason: "too-large", previewImage, cropWindow });
+  const core = new SyncCore(sevenTv, discord, new FakeStore());
+
+  expect(await core.prepareEmoteAdd(SERVER, "https://7tv.app/emotes/e1")).toEqual({
+    kind: "not-importable", reason: "too-large", emote, previewImage, cropWindow,
+  });
+});
+
+test("a proposal is a snapshot of the emote it was prepared from", async () => {
   const discord = new FakeDiscord();
   discord.addServer(SERVER);
   const store = new FakeStore();
-  const core = new SyncCore(new FakeSevenTv(), discord, store);
+  const sevenTv = new FakeSevenTv();
+  sevenTv.addEmote({ id: "e1", name: "Original", animated: false });
+  const core = new SyncCore(sevenTv, discord, store);
   const emote = { id: "e1", name: "Original", animated: false };
-  const image = { bytes: Buffer.from([1, 2, 3]), animated: false };
-  const prepared = new PreparedEmoteUpload(emote, "Displayed", image);
 
+  const proposal = await core.prepareEmoteCrop(SERVER, emote);
+  if (proposal.kind !== "upload") throw new Error("Expected an upload proposal");
   emote.id = "different";
-  image.bytes.fill(0);
-  image.animated = true;
-  prepared.emote.id = "also-different";
-  prepared.uploadImage.bytes.fill(0);
-
-  await core.addEmote(SERVER, prepared);
+  emote.name = "Changed";
+  const { previewImage } = proposal;
+  await core.addEmote(SERVER, proposal);
 
   const [emoji] = discord.emojis(SERVER);
-  expect(emoji?.name).toBe("Displayed");
-  expect(discord.emojiImageSnapshot(emoji!.id)).toEqual({ bytes: new Uint8Array([1, 2, 3]), animated: false });
-  expect((await store.load(SERVER)).requestedEmotes).toEqual([{ sevenTvEmoteId: "e1", requestedName: "Displayed" }]);
+  expect(emoji?.name).toBe("Original");
+  expect(emoji && discord.emojiImageSnapshot(emoji.id)).toEqual(previewImage);
+  expect((await store.load(SERVER)).requestedEmotes).toMatchObject([{ sevenTvEmoteId: "e1", requestedName: "Original" }]);
 });
-
 test("core module imports nothing from discord.js, drizzle or sharp", async () => {
   const { Glob } = await import("bun");
   const files = [...new Glob("src/{core,domain,ports}/**/*.ts").scanSync(".")].filter(

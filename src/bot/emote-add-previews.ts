@@ -1,6 +1,5 @@
 import type { APIEmbed } from "discord.js";
-import { PreparedEmoteReplacement } from "../core/index.ts";
-import type { EmoteAddPreparation, SyncCore } from "../core/index.ts";
+import type { RequestedEmoteProposal, SyncCore } from "../core/index.ts";
 import { EmoteNamer, type EmoteFraming, type ServerId } from "../domain/index.ts";
 import type { EmoteAddInteraction, EmoteAddPreview, EmoteFramingToggle, EmoteNudge } from "./emote-add-interaction.ts";
 import { EmbedStyle } from "./embed-style.ts";
@@ -8,7 +7,7 @@ import { FeedbackRouter } from "./feedback-router.ts";
 import { Logger, LogLevel } from "./logger.ts";
 import type { SlashReply } from "./slash-request.ts";
 
-type PreviewPreparation = Exclude<EmoteAddPreparation, { feedback: unknown }>;
+type PreviewPreparation = Exclude<RequestedEmoteProposal, { kind: "refused" }>;
 
 interface EmoteAddSession {
   serverId: ServerId;
@@ -31,8 +30,8 @@ export class EmoteAddPreviews {
 
   public constructor(private readonly core: Pick<SyncCore, "addEmote" | "prepareEmoteCrop">) {}
 
-  public open(serverId: ServerId, userId: string, commandPath: string, preparation: EmoteAddPreparation): SlashReply {
-    if ("feedback" in preparation) return FeedbackRouter.card([preparation.feedback]);
+  public open(serverId: ServerId, userId: string, commandPath: string, preparation: RequestedEmoteProposal): SlashReply {
+    if (preparation.kind === "refused") return FeedbackRouter.card([preparation.feedback]);
 
     const session = { serverId, userId, commandPath, expiresAt: Date.now() + EmoteAddPreviews.PREVIEW_TTL_MS, fullFrame: preparation };
     const preview = EmoteAddPreviews.render(session, preparation, "full-frame");
@@ -77,8 +76,8 @@ export class EmoteAddPreviews {
       this.claim(previewId, pending);
       return request.reply(EmbedStyle.card({ tone: "neutral", title: "Cancelled", description: "No emote was added." }));
     }
-    if (!("prepared" in preparation)) return request.reply(FeedbackRouter.refusal("The image shown cannot be imported."));
-    if ((preparation.prepared instanceof PreparedEmoteReplacement) !== (action.kind === "replace")) return request.reply(EmoteAddPreviews.inactive());
+    if (preparation.kind === "not-importable") return request.reply(FeedbackRouter.refusal("The image shown cannot be imported."));
+    if ((preparation.kind === "replace") !== (action.kind === "replace")) return request.reply(EmoteAddPreviews.inactive());
     if (action.kind === "name") return request.showNameForm(preparation.emote.name);
     if (action.kind === "submit" && !EmoteNamer.isValid(action.name)) {
       return request.reply(FeedbackRouter.refusal("Use 2–32 characters: only letters (A–Z), numbers, and underscores. Click **Choose name** on the preview to try again."));
@@ -89,7 +88,7 @@ export class EmoteAddPreviews {
     await request.defer();
     let reply: APIEmbed;
     try {
-      const { feedback } = await this.core.addEmote(session.serverId, preparation.prepared, name);
+      const { feedback } = await this.core.addEmote(session.serverId, preparation, name);
       reply = FeedbackRouter.card(feedback.map((message) => message.retry
         ? { ...message, text: `${message.text} Run \`/${session.commandPath}\` again ${message.retry}` }
         : message));
@@ -104,7 +103,7 @@ export class EmoteAddPreviews {
 
   private async changeFraming(request: EmoteAddInteraction, session: EmoteAddSession, framing: EmoteFraming): Promise<void> {
     await request.showPreviewUpdating();
-    let preparation: EmoteAddPreparation;
+    let preparation: RequestedEmoteProposal;
     try {
       preparation = framing === "full-frame" ? session.fullFrame : await this.core.prepareEmoteCrop(session.serverId, session.fullFrame.emote, framing);
     } catch (error) {
@@ -112,7 +111,7 @@ export class EmoteAddPreviews {
       return request.updatePreview(FeedbackRouter.refusal(`Could not prepare the crop. Run \`/${session.commandPath}\` again to retry.`));
     }
     if (session.expiresAt <= Date.now()) return request.updatePreview(EmoteAddPreviews.inactive());
-    if ("feedback" in preparation) return request.updatePreview(FeedbackRouter.card([preparation.feedback]));
+    if (preparation.kind === "refused") return request.updatePreview(FeedbackRouter.card([preparation.feedback]));
     const preview = EmoteAddPreviews.render(session, preparation, framing);
     await request.updatePreview(preview);
     this.activate(preview, session, preparation, framing);
@@ -123,16 +122,15 @@ export class EmoteAddPreviews {
     const framingToggle: EmoteFramingToggle | undefined = session.fullFrame.cropWindow ? (framing === "full-frame" ? "square-crop" : "full-frame") : undefined;
     const nudges = framing === "full-frame" ? undefined : EmoteAddPreviews.nudges(preparation.cropWindow);
     const preview = { emoteUrl: `https://7tv.app/emotes/${emote.id}`, originalName: emote.name, image, framingToggle, nudges };
-    if ("importFailure" in preparation) {
+    if (preparation.kind === "not-importable") {
       return {
         ...preview,
         id: framingToggle ? crypto.randomUUID() : undefined,
         importError: "This image cannot be imported: it exceeds Discord's 256 KB emoji limit after conversion.",
       };
     }
-    const replacement = preparation.prepared instanceof PreparedEmoteReplacement ? preparation.prepared : undefined;
-    const replacementLabel = replacement ? `${replacement.deleteFirst ? "Delete and replace" : "Replace"} ${replacement.defaultName}` : undefined;
-    return { ...preview, replacementLabel, id: crypto.randomUUID(), defaultName: preparation.prepared.defaultName, slotNotice: preparation.slotNotice };
+    const replacementLabel = preparation.kind === "replace" ? `${preparation.deleteFirst ? "Delete and replace" : "Replace"} ${preparation.defaultName}` : undefined;
+    return { ...preview, replacementLabel, id: crypto.randomUUID(), defaultName: preparation.defaultName, slotNotice: preparation.slotNotice };
   }
 
   private static nudges(cropWindow: PreviewPreparation["cropWindow"]): readonly EmoteNudge[] {

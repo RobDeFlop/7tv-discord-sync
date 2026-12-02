@@ -1,4 +1,4 @@
-import type { EmoteAddPreparation } from "../../core/index.ts";
+import type { RequestedEmoteProposal } from "../../core/index.ts";
 import type { ServerId } from "../../domain/index.ts";
 import { EmotePreviewSlashCommand } from "../emote-preview-slash-command.ts";
 import type { SlashOption } from "../slash-command.ts";
@@ -12,7 +12,7 @@ export class EmoteAddSlashCommand extends EmotePreviewSlashCommand {
     { name: "link", description: "7TV emote link", type: "string", required: true },
   ];
 
-  protected prepare(serverId: ServerId, request: SlashRequest): Promise<EmoteAddPreparation> {
+  protected prepare(serverId: ServerId, request: SlashRequest): Promise<RequestedEmoteProposal> {
     return this.core.prepareEmoteAdd(serverId, this.requiredString(request, "link"));
   }
 }

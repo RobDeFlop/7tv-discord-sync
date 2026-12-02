@@ -52,7 +52,7 @@ describe("Manage Expressions permission", () => {
     const { discord, core, store, emotes } = setup();
     emotes(["a"]);
     const preview = await core.prepareEmoteAdd(S, "https://7tv.app/emotes/a");
-    if (!("prepared" in preview)) throw new Error("Expected an importable preview");
+    if (preview.kind === "refused" || preview.kind === "not-importable") throw new Error("Expected an importable preview");
     discord.revokeManageExpressions(S);
     const load = spyOn(store, "load");
     const operations = [
@@ -60,7 +60,7 @@ describe("Manage Expressions permission", () => {
       () => core.apply(S, new UnlinkSourceSetCommand(false)),
       () => core.apply(S, new SetTrendingCommand(true)),
       () => core.apply(S, new ConfigureLogChannelCommand("log")),
-      () => core.addEmote(S, preview.prepared),
+      () => core.addEmote(S, preview),
       () => core.removeEmote(S, "AA"),
     ];
     try {
