@@ -1,6 +1,6 @@
 import { EmoteAddCropUnavailableError, EmoteAddNameConflictError, EmoteNamer, ManagedEmote, ServerQuotas, type DiscordEmoji } from "../../domain/index.ts";
 import { Logger, LogLevel } from "../../logger.ts";
-import { RateLimitError } from "../../ports/index.ts";
+import { DiscordPort, RateLimitError } from "../../ports/index.ts";
 import type { SyncedServer } from "../synced-server.ts";
 import type { SyncReport } from "../sync-report.ts";
 import { Command } from "./command.ts";
@@ -47,7 +47,7 @@ export class ReplaceEmoteCommand extends Command {
         return;
       }
       const backup = await synced.downloadEmojiImage(emoji);
-      if (!backup || !backup.bytes.length || backup.bytes.length >= 256 * 1024) {
+      if (!backup || !backup.bytes.length || backup.bytes.length >= DiscordPort.EMOJI_MAX_BYTES) {
         report.say("error", `Could not back up an uploadable copy of ${name}. No emoji was deleted.`);
         return;
       }

@@ -27,8 +27,6 @@ import {
   type SevenTvChange,
 } from "../ports/index.ts";
 
-export const MAX_EMOJI_BYTES = 256 * 1024;
-
 interface FakeServer {
   boostLevel: number;
   emojis: DiscordEmoji[];
@@ -143,7 +141,7 @@ export class FakeDiscord extends DiscordPort {
     const used = s.emojis.filter((e) => e.animated === emoji.image.animated).length;
     if (used >= limit) throw new Error("Maximum number of emojis reached");
     if (!/^[A-Za-z0-9_]{2,32}$/.test(emoji.name)) throw new Error(`Invalid emoji name: ${emoji.name}`);
-    if (emoji.image.bytes.byteLength > MAX_EMOJI_BYTES) throw new Error("Emoji file too large");
+    if (emoji.image.bytes.byteLength > DiscordPort.EMOJI_MAX_BYTES) throw new Error("Emoji file too large");
     if (s.emojis.some((e) => e.name === emoji.name)) throw new Error(`Name taken: ${emoji.name}`);
     const created = this.seedEmoji(id, { name: emoji.name, animated: emoji.image.animated });
     this.seedEmojiImage(created.id, emoji.image);
@@ -277,7 +275,7 @@ export class FakeSevenTv extends SevenTvPort {
     const emote = this.emotes.get(id);
     if (!emote || this.unavailableImages.has(id)) return { ok: false, reason: "unavailable" };
     const size = this.imageSizes.get(id) ?? 0;
-    if (size > MAX_EMOJI_BYTES) {
+    if (size > DiscordPort.EMOJI_MAX_BYTES) {
       return { ok: false, reason: "too-large", previewImage: { bytes: new Uint8Array(1024), animated: false } };
     }
     return { ok: true, image: { bytes: new Uint8Array(size), animated: emote.animated } };

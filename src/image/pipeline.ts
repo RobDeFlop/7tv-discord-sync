@@ -1,7 +1,7 @@
 import sharp, { type Metadata, type Region, type Sharp } from "sharp";
 import type { EmoteFraming } from "../domain/index.ts";
 import { Logger, LogLevel } from "../logger.ts";
-import type { ImageResult, SquareCropWindow } from "../ports/index.ts";
+import { DiscordPort, type ImageResult, type SquareCropWindow } from "../ports/index.ts";
 
 export interface PrepareOptions {
   /** Defaults to Discord's 256 KB emoji limit. Output must be strictly smaller. */
@@ -15,15 +15,13 @@ export interface PrepareOptions {
  * If conversion cannot fit, return a preview without an upload image.
  */
 export class ImagePipeline {
-  public static readonly DISCORD_EMOJI_MAX_BYTES = 256 * 1024;
-
   private static readonly SIZES = [128, 96, 64, 48, 32];
   private static readonly COLOURS = [256, 128, 64, 32];
 
   private readonly maxBytes: number;
 
   public constructor(options: PrepareOptions = {}) {
-    this.maxBytes = options.maxBytes ?? ImagePipeline.DISCORD_EMOJI_MAX_BYTES;
+    this.maxBytes = options.maxBytes ?? DiscordPort.EMOJI_MAX_BYTES;
   }
 
   /**

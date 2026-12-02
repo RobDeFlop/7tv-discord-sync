@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DisplacementError, ManagedEmote, ServerState } from "../domain/index.ts";
-import { RateLimitError } from "../ports/index.ts";
-import { FakeDiscord, FakeSevenTv, MAX_EMOJI_BYTES } from "../testing/fakes.ts";
+import { DiscordPort, RateLimitError } from "../ports/index.ts";
+import { FakeDiscord, FakeSevenTv } from "../testing/fakes.ts";
 import { SlotAcquisition } from "./slot-acquisition.ts";
 import { SyncedServer } from "./synced-server.ts";
 import { SyncReport } from "./sync-report.ts";
@@ -78,7 +78,7 @@ describe("Slot acquisition", () => {
   test.each(["skipped", "too-large"])("an unusable image (%s) warns once and never displaces", async (kind) => {
     const { acquire, sevenTv, discord, synced, report } = setup(49, true);
     if (kind === "skipped") sevenTv.disableDownload(emote.id);
-    else sevenTv.setImageSize(emote.id, MAX_EMOJI_BYTES + 1);
+    else sevenTv.setImageSize(emote.id, DiscordPort.EMOJI_MAX_BYTES + 1);
     const before = discord.emojis(S);
     expect(await acquire()).toEqual({ kind: "skipped" });
     expect(await acquire()).toEqual({ kind: "skipped" });

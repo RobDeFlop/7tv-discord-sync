@@ -8,6 +8,9 @@ export class RateLimitError extends Error {
 }
 
 export abstract class DiscordPort {
+  /** Discord's emoji upload limit (256 KB); the single owner of this value. */
+  public static readonly EMOJI_MAX_BYTES = 256 * 1024;
+
   /** The Server's current boost level (0 to 3). */
   public abstract getBoostLevel(server: ServerId): Promise<number>;
   /** Whether the bot holds Manage Expressions on the Server, i.e. may add, rename and remove emojis. */

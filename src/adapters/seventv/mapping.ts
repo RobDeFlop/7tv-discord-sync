@@ -1,4 +1,5 @@
 import type { SevenTvEmote, SevenTvEmoteSet, SevenTvUser } from "../../domain/index.ts";
+import { DiscordPort } from "../../ports/index.ts";
 
 // Shapes of the 7TV v3 responses we read (only the fields we use).
 export interface ApiFile {
@@ -42,8 +43,6 @@ interface ApiSearchPage {
 
 /** Validates the fields consumed from 7TV v3 and maps them to domain shapes. */
 export class SevenTvMapper {
-  public static readonly DISCORD_EMOJI_BYTES = 256 * 1024;
-
   public static isEmote(value: unknown): value is ApiEmote {
     if (!this.isRecord(value)) return false;
     const { host } = value;
@@ -143,7 +142,7 @@ export class SevenTvMapper {
     if (!candidates.length || !e.host) return null;
     const score = (f: ApiFile) => rank[f.format] ?? 0;
     const best = [...candidates].sort((a, b) => b.height - a.height || score(b) - score(a));
-    const fitting = best.find((f) => f.size <= SevenTvMapper.DISCORD_EMOJI_BYTES);
+    const fitting = best.find((f) => f.size <= DiscordPort.EMOJI_MAX_BYTES);
     const smallest = candidates.reduce((a, b) => (b.size < a.size ? b : a));
     const file = fitting ?? smallest;
     return `https:${e.host.url}/${file.name}`;

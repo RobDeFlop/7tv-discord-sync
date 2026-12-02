@@ -1,8 +1,9 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import sharp from "sharp";
 import { ImagePipeline } from "./pipeline.ts";
+import { DiscordPort } from "../ports/index.ts";
 
-const LIMIT = 256 * 1024;
+const LIMIT = DiscordPort.EMOJI_MAX_BYTES;
 
 /** Deterministic noise so images do not compress well. */
 function noise(length: number): Buffer<ArrayBuffer> {
