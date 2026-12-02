@@ -1,8 +1,7 @@
-import type { APIEmbed } from "discord.js";
 import { ConfigureLogChannelCommand } from "../../core/index.ts";
 import type { ServerId } from "../../domain/index.ts";
 import { SlashCommand, type SlashOption } from "../slash-command.ts";
-import type { SlashRequest } from "../slash-request.ts";
+import type { SlashReply, SlashRequest } from "../slash-request.ts";
 
 /** /config log-channel <channel> */
 export class ConfigLogChannelSlashCommand extends SlashCommand {
@@ -12,7 +11,7 @@ export class ConfigLogChannelSlashCommand extends SlashCommand {
     { name: "channel", description: "Text channel for sync messages", type: "channel", required: true },
   ];
 
-  protected run(server: ServerId, request: SlashRequest): Promise<APIEmbed> {
+  protected run(server: ServerId, request: SlashRequest): Promise<SlashReply> {
     return this.apply(server, new ConfigureLogChannelCommand(this.requiredString(request, "channel")));
   }
 }

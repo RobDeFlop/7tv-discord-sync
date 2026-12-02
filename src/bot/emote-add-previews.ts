@@ -1,11 +1,12 @@
 import type { APIEmbed } from "discord.js";
 import type { RequestedEmoteProposal, SyncCore } from "../core/index.ts";
-import { EmoteNamer, type EmoteFraming, type ServerId } from "../domain/index.ts";
-import type { EmoteAddInteraction, EmoteAddPreview, EmoteFramingToggle, EmoteNudge } from "./emote-add-interaction.ts";
+import { EmoteNamer, type EmoteFraming, type FeedbackMessage, type ServerId } from "../domain/index.ts";
+import type { EmoteAddInteraction } from "./emote-add-interaction.ts";
+import type { EmoteAddPreview, EmoteFramingToggle, EmoteNudge } from "./emote-add-preview.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { Logger, LogLevel } from "./logger.ts";
-import type { SlashReply } from "./slash-request.ts";
+import { SlashReplies, type SlashReply } from "./slash-request.ts";
 
 type PreviewPreparation = Exclude<RequestedEmoteProposal, { kind: "refused" }>;
 
@@ -31,12 +32,12 @@ export class EmoteAddPreviews {
   public constructor(private readonly core: Pick<SyncCore, "addEmote" | "prepareEmoteCrop">) {}
 
   public open(serverId: ServerId, userId: string, commandPath: string, preparation: RequestedEmoteProposal): SlashReply {
-    if (preparation.kind === "refused") return FeedbackRouter.card([preparation.feedback]);
+    if (preparation.kind === "refused") return SlashReplies.embed(FeedbackRouter.card([preparation.feedback]));
 
     const session = { serverId, userId, commandPath, expiresAt: Date.now() + EmoteAddPreviews.PREVIEW_TTL_MS, fullFrame: preparation };
     const preview = EmoteAddPreviews.render(session, preparation, "full-frame");
     this.activate(preview, session, preparation, "full-frame");
-    return preview;
+    return SlashReplies.preview(preview);
   }
 
   public async handleInteraction(request: EmoteAddInteraction): Promise<void> {
@@ -89,9 +90,7 @@ export class EmoteAddPreviews {
     let reply: APIEmbed;
     try {
       const { feedback } = await this.core.addEmote(session.serverId, preparation, name);
-      reply = FeedbackRouter.card(feedback.map((message) => message.retry
-        ? { ...message, text: `${message.text} Run \`/${session.commandPath}\` again ${message.retry}` }
-        : message));
+      reply = FeedbackRouter.card(feedback.map((message) => EmoteAddPreviews.withRetry(message, session.commandPath)));
     } catch (error) {
       const server = Logger.field(session.serverId);
       const command = Logger.field(session.commandPath);
@@ -101,6 +100,23 @@ export class EmoteAddPreviews {
     await request.reply(reply);
   }
 
+  /** Tell the admin how to retry a failed confirmation; reasons that need no new request keep the core's text. */
+  private static withRetry(message: FeedbackMessage, commandPath: string): FeedbackMessage {
+    const ending = EmoteAddPreviews.retryEnding(message.reason);
+    return ending ? { ...message, text: `${message.text} Run \`/${commandPath}\` again ${ending}` } : message;
+  }
+
+  private static retryEnding(reason: FeedbackMessage["reason"]): string | undefined {
+    switch (reason) {
+      case "emote-name-taken": return "and choose another name.";
+      case "emote-name-changed": return "to review the name.";
+      case "emote-promotion-unavailable":
+      case "emote-crop-unavailable": return "to start over.";
+      case "emote-slot-changed": return "to review the slot.";
+      case undefined: return undefined;
+    }
+  }
+
   private async changeFraming(request: EmoteAddInteraction, session: EmoteAddSession, framing: EmoteFraming): Promise<void> {
     await request.showPreviewUpdating();
     let preparation: RequestedEmoteProposal;
@@ -108,12 +124,12 @@ export class EmoteAddPreviews {
       preparation = framing === "full-frame" ? session.fullFrame : await this.core.prepareEmoteCrop(session.serverId, session.fullFrame.emote, framing);
     } catch (error) {
       Logger.write(LogLevel.error, `emote_crop_failed operation=prepare_preview server=${Logger.field(session.serverId)} ${Logger.failure(error)}`);
-      return request.updatePreview(FeedbackRouter.refusal(`Could not prepare the crop. Run \`/${session.commandPath}\` again to retry.`));
+      return request.updatePreview(SlashReplies.embed(FeedbackRouter.refusal(`Could not prepare the crop. Run \`/${session.commandPath}\` again to retry.`)));
     }
-    if (session.expiresAt <= Date.now()) return request.updatePreview(EmoteAddPreviews.inactive());
-    if (preparation.kind === "refused") return request.updatePreview(FeedbackRouter.card([preparation.feedback]));
+    if (session.expiresAt <= Date.now()) return request.updatePreview(SlashReplies.embed(EmoteAddPreviews.inactive()));
+    if (preparation.kind === "refused") return request.updatePreview(SlashReplies.embed(FeedbackRouter.card([preparation.feedback])));
     const preview = EmoteAddPreviews.render(session, preparation, framing);
-    await request.updatePreview(preview);
+    await request.updatePreview(SlashReplies.preview(preview));
     this.activate(preview, session, preparation, framing);
   }
 

@@ -1,8 +1,21 @@
 import type { APIEmbed } from "discord.js";
 import type { ServerId } from "../domain/index.ts";
-import type { EmoteAddPreview } from "./emote-add-interaction.ts";
+import type { EmoteAddPreview } from "./emote-add-preview.ts";
 
-export type SlashReply = APIEmbed | EmoteAddPreview;
+/** What a slash command answers with; renderers switch on `kind`. */
+export type SlashReply =
+  | { kind: "embed"; embed: APIEmbed }
+  | { kind: "emote-add-preview"; preview: EmoteAddPreview };
+
+export abstract class SlashReplies {
+  public static embed(embed: APIEmbed): SlashReply {
+    return { kind: "embed", embed };
+  }
+
+  public static preview(preview: EmoteAddPreview): SlashReply {
+    return { kind: "emote-add-preview", preview };
+  }
+}
 
 /** One invocation of a slash command, as far as the bot's command handlers need to see it. */
 export abstract class SlashRequest {

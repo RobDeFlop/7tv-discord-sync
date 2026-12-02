@@ -1,16 +1,19 @@
 import { expect, mock, spyOn, test } from "bun:test";
 import type { APIEmbed } from "discord.js";
-import type { EmoteAddConfirmation, RequestedEmoteProposal, UploadProposal } from "../core/index.ts";
+import type { RequestedEmoteProposal, UploadProposal } from "../core/index.ts";
+import type { SyncResult } from "../domain/index.ts";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
-import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddPreview } from "./emote-add-interaction.ts";
+import { EmoteAddInteraction, type EmoteAddAction } from "./emote-add-interaction.ts";
+import type { EmoteAddPreview } from "./emote-add-preview.ts";
 import { EmoteAddPreviews } from "./emote-add-previews.ts";
+import type { SlashReply } from "./slash-request.ts";
 
 class Interaction extends EmoteAddInteraction {
   public readonly reply = mock(async (_embed: APIEmbed) => {});
   public readonly showNameForm = mock(async (_originalName: string) => {});
   public readonly defer = mock(async () => {});
   public readonly showPreviewUpdating = mock(async () => {});
-  public readonly updatePreview = mock(async (_reply: EmoteAddPreview | APIEmbed) => {});
+  public readonly updatePreview = mock(async (_reply: SlashReply) => {});
 
   public constructor(
     public readonly previewId: string,
@@ -28,19 +31,24 @@ class Interaction extends EmoteAddInteraction {
   }
 }
 
+function previewOf(reply: SlashReply | undefined, expected: string): EmoteAddPreview {
+  if (reply?.kind !== "emote-add-preview") throw new Error(expected);
+  return reply.preview;
+}
+
 function setup(croppable?: true) {
-  const addEmote = mock(async (): Promise<EmoteAddConfirmation> => ({ changes: [], feedback: [{ level: "info", text: "Added Name." }] }));
+  const addEmote = mock(async (): Promise<SyncResult> => ({ changes: [], feedback: [{ level: "info", text: "Added Name." }] }));
   const prepareEmoteCrop = mock(async (): Promise<RequestedEmoteProposal> => ({ kind: "refused", feedback: { level: "error", text: "No crop" } }));
   const previews = new EmoteAddPreviews({ addEmote, prepareEmoteCrop });
   const emote = { id: "emote", name: "Original Name", animated: false };
   const previewImage = { bytes: new Uint8Array([1, 2, 3]), animated: false };
   const prepared: UploadProposal = { kind: "upload", emote, previewImage, defaultName: "Original_Name", framing: "full-frame", approvedDisplacement: null, defaultNameWasSuffixed: false, slotNotice: "Slot notice", cropWindow: croppable ? { axis: "horizontal", offset: 2, maxOffset: 4 } : undefined };
-  const reply = previews.open("server", "admin", "search", prepared);
-  if (!("originalName" in reply) || reply.id === undefined) throw new Error("Expected an actionable preview");
+  const reply = previewOf(previews.open("server", "admin", "search", prepared), "Expected an actionable preview");
+  if (reply.id === undefined) throw new Error("Expected an actionable preview");
   return { addEmote, previews, prepareEmoteCrop, prepared, reply, id: reply.id };
 }
 
-test("renders the preview, opens the form, and uses core-supplied retry guidance", async () => {
+test("renders the preview, opens the form, and owns the confirmation failure wording", async () => {
   const { addEmote, previews, reply, id, prepared } = setup();
   expect(reply).toMatchObject({ originalName: "Original Name", defaultName: "Original_Name", slotNotice: "Slot notice" });
   const form = new Interaction(id, { kind: "name" });
@@ -50,12 +58,34 @@ test("renders the preview, opens the form, and uses core-supplied retry guidance
   await previews.handleInteraction(invalid);
   expect(invalid.replyText).toContain("2–32 characters");
   expect(addEmote).not.toHaveBeenCalled();
-  addEmote.mockResolvedValueOnce({ changes: [], feedback: [{ level: "error", text: "Try another.", retry: "to choose again." }] });
+  addEmote.mockResolvedValueOnce({ changes: [], feedback: [{ level: "error", text: "Try another.", reason: "emote-name-taken" }] });
   const submit = new Interaction(id, { kind: "submit", name: "Valid" });
   await previews.handleInteraction(submit);
   expect(submit.defer).toHaveBeenCalledTimes(1);
   expect(addEmote).toHaveBeenCalledWith("server", prepared, "Valid");
-  expect(submit.replyText).toContain("Run `/search` again to choose again.");
+  expect(submit.replyText).toContain("Try another. Run `/search` again and choose another name.");
+});
+
+test.each([
+  ["emote-name-taken", "Run `/search` again and choose another name."],
+  ["emote-name-changed", "Run `/search` again to review the name."],
+  ["emote-promotion-unavailable", "Run `/search` again to start over."],
+  ["emote-crop-unavailable", "Run `/search` again to start over."],
+  ["emote-slot-changed", "Run `/search` again to review the slot."],
+] as const)("a failed confirmation for %s tells the admin how to retry", async (reason, retry) => {
+  const { addEmote, previews, id } = setup();
+  addEmote.mockResolvedValueOnce({ changes: [], feedback: [{ level: "error", text: "Not added.", reason }] });
+  const add = new Interaction(id, { kind: "add" });
+  await previews.handleInteraction(add);
+  expect(add.replyText).toContain(`Not added. ${retry}`);
+});
+
+test("feedback without a retry reason is shown as the core wrote it", async () => {
+  const { addEmote, previews, id } = setup();
+  addEmote.mockResolvedValueOnce({ changes: [], feedback: [{ level: "error", text: "Not added." }] });
+  const add = new Interaction(id, { kind: "add" });
+  await previews.handleInteraction(add);
+  expect(add.replyText).not.toContain("Run `/search` again");
 });
 
 test("only the initiating admin in the same Server can use a preview", async () => {
@@ -138,8 +168,8 @@ test("an oversized crop cannot be approved, but full frame is still available", 
   prepareEmoteCrop.mockResolvedValueOnce({ kind: "not-importable", reason: "too-large", emote: prepared.emote, previewImage });
   const toggle = new Interaction(id, { kind: "square-crop" });
   await previews.handleInteraction(toggle);
-  const shown = toggle.updatePreview.mock.calls[0]?.[0];
-  if (!shown || !("originalName" in shown) || !shown.id) throw new Error("Expected a blocked crop preview");
+  const shown = previewOf(toggle.updatePreview.mock.calls[0]?.[0], "Expected a blocked crop preview");
+  if (!shown.id) throw new Error("Expected a blocked crop preview");
   expect(shown).toMatchObject({ importError: expect.stringContaining("256 KB"), framingToggle: "full-frame", image: previewImage });
   for (const action of [{ kind: "add" }, { kind: "submit", name: "Valid" }] as const) {
     const confirm = new Interaction(shown.id, action);
@@ -149,7 +179,7 @@ test("an oversized crop cannot be approved, but full frame is still available", 
   expect(addEmote).not.toHaveBeenCalled();
   const back = new Interaction(shown.id, { kind: "full-frame" });
   await previews.handleInteraction(back);
-  expect(back.updatePreview.mock.calls[0]?.[0]).toMatchObject({ image: reply.image, framingToggle: "square-crop" });
+  expect(back.updatePreview.mock.calls[0]?.[0]).toMatchObject({ kind: "emote-add-preview", preview: { image: reply.image, framingToggle: "square-crop" } });
 });
 
 test.each(["cancel", "expire"] as const)("a cropped preview cannot commit after %s", async (end) => {
@@ -161,8 +191,8 @@ test.each(["cancel", "expire"] as const)("a cropped preview cannot commit after 
   const clock = spyOn(Date, "now").mockReturnValue(start + 4 * 60_000);
   try {
     await previews.handleInteraction(toggle);
-    const shown = toggle.updatePreview.mock.calls[0]?.[0];
-    if (!shown || !("originalName" in shown) || !shown.id) throw new Error("Expected an actionable crop preview");
+    const shown = previewOf(toggle.updatePreview.mock.calls[0]?.[0], "Expected an actionable crop preview");
+    if (!shown.id) throw new Error("Expected an actionable crop preview");
     await previews.handleInteraction(new Interaction(shown.id, { kind: "name" }));
     if (end === "cancel") await previews.handleInteraction(new Interaction(shown.id, { kind: "cancel" }));
     else clock.mockReturnValue(start + 5 * 60_000 + 1000);
@@ -182,8 +212,8 @@ test.each(["add", "submit"] as const)("%s can only confirm the displayed nudge r
     cropWindow: { axis: "horizontal", offset: 2, maxOffset: 4 } });
   const toggle = new Interaction(id, { kind: "square-crop" });
   await previews.handleInteraction(toggle);
-  const centered = toggle.updatePreview.mock.calls[0]?.[0];
-  if (!centered || !("originalName" in centered) || !centered.id) throw new Error("Expected an active crop");
+  const centered = previewOf(toggle.updatePreview.mock.calls[0]?.[0], "Expected an active crop");
+  if (!centered.id) throw new Error("Expected an active crop");
   await previews.handleInteraction(new Interaction(centered.id, { kind: "name" }));
 
   const render = Promise.withResolvers<RequestedEmoteProposal>();
@@ -192,8 +222,7 @@ test.each(["add", "submit"] as const)("%s can only confirm the displayed nudge r
   const editing = Promise.withResolvers<EmoteAddPreview>();
   const nudge = new Interaction(centered.id, { kind: "nudge-right" });
   nudge.updatePreview.mockImplementationOnce(async (reply) => {
-    if (!("originalName" in reply)) throw new Error("Expected a nudged crop");
-    editing.resolve(reply);
+    editing.resolve(previewOf(reply, "Expected a nudged crop"));
     await edited.promise;
   });
   const update = previews.handleInteraction(nudge);

@@ -97,7 +97,7 @@ test("DiscordJsSlashRequest sends the queue confirmation as an ephemeral deferre
   const embed = { title: "Sync queued" };
   await request.defer();
   interaction.deferred = true;
-  await request.reply(embed);
+  await request.reply({ kind: "embed", embed });
   expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
   expect(interaction.editReply).toHaveBeenCalledWith({ embeds: [embed] });
   const result = { title: "✅ Sync complete", description: "**1** emoji change." };

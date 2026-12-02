@@ -19,7 +19,9 @@ import {
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import type { ServerId } from "../domain/index.ts";
-import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddButtonKind, type EmoteAddPreview, type EmoteNudge } from "./emote-add-interaction.ts";
+import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddButtonKind } from "./emote-add-interaction.ts";
+import type { EmoteAddPreview, EmoteNudge } from "./emote-add-preview.ts";
+import type { SlashReply } from "./slash-request.ts";
 
 export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   private static readonly PREFIX = "emote-add";
@@ -131,11 +133,11 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     await this.interaction.update({ content: "Updating crop preview…", components: [] });
   }
 
-  public async updatePreview(reply: EmoteAddPreview | APIEmbed): Promise<void> {
+  public async updatePreview(reply: SlashReply): Promise<void> {
     const hasEmbedLinks = this.interaction.appPermissions.has(PermissionFlagsBits.EmbedLinks);
-    const options = "originalName" in reply
-      ? DiscordJsEmoteAddInteraction.previewReply(reply, hasEmbedLinks)
-      : new DetailedSlashReply(reply).render(hasEmbedLinks);
+    const options = reply.kind === "emote-add-preview"
+      ? DiscordJsEmoteAddInteraction.previewReply(reply.preview, hasEmbedLinks)
+      : new DetailedSlashReply(reply.embed).render(hasEmbedLinks);
     await this.interaction.editReply({ content: "", embeds: [], attachments: [], components: [], ...options });
   }
 

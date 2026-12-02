@@ -1,20 +1,7 @@
 import type { APIEmbed } from "discord.js";
-import type { EmojiImage, ServerId } from "../domain/index.ts";
-
-export type EmoteFramingToggle = "square-crop" | "full-frame";
-export type EmoteNudge = "nudge-left" | "nudge-right" | "nudge-up" | "nudge-down";
-
-export type EmoteAddPreview = {
-  emoteUrl: string;
-  originalName: string;
-  image: EmojiImage;
-  replacementLabel?: string;
-  framingToggle?: EmoteFramingToggle;
-  nudges?: readonly EmoteNudge[];
-} & (
-  | { id: string; defaultName: string; slotNotice?: string; importError?: never }
-  | { importError: string; id?: string; defaultName?: never; slotNotice?: never }
-);
+import type { ServerId } from "../domain/index.ts";
+import type { EmoteFramingToggle, EmoteNudge } from "./emote-add-preview.ts";
+import type { SlashReply } from "./slash-request.ts";
 
 export type EmoteAddButtonKind = "replace" | "add" | "name" | "cancel" | EmoteFramingToggle | EmoteNudge;
 
@@ -29,7 +16,7 @@ export abstract class EmoteAddInteraction {
   public abstract get action(): EmoteAddAction;
   public abstract showNameForm(originalName: string): Promise<void>;
   public abstract showPreviewUpdating(): Promise<void>;
-  public abstract updatePreview(reply: EmoteAddPreview | APIEmbed): Promise<void>;
+  public abstract updatePreview(reply: SlashReply): Promise<void>;
   public abstract defer(): Promise<void>;
   public abstract reply(embed: APIEmbed): Promise<void>;
 }
