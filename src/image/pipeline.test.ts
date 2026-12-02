@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import sharp from "sharp";
+import { SquareCropWindow } from "../domain/index.ts";
 import { ImagePipeline } from "./pipeline.ts";
 import { DiscordPort } from "../ports/index.ts";
 
@@ -215,7 +216,7 @@ describe("ImagePipeline", () => {
     const result = await new ImagePipeline().prepare(input, false, { offset });
     if (!result.ok) throw new Error("Expected the cropped image");
     const left = offset < 0 ? 0 : 4;
-    expect(result.cropWindow).toEqual({ axis: "horizontal", offset: left, maxOffset: 4 });
+    expect(result.cropWindow).toEqual(new SquareCropWindow("horizontal", 4, left));
     expect(await sharp(result.image.bytes).raw().toBuffer()).toEqual(Buffer.concat(
       [0, 1, 2].map((y) => pixels.subarray((y * width + left) * 3, (y * width + left + height) * 3)),
     ));

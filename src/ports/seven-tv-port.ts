@@ -7,15 +7,9 @@ import type {
   SevenTvSetId,
   SevenTvUser,
   SevenTvUserId,
+  SquareCropWindow,
   TrendingPeriod,
 } from "../domain/index.ts";
-
-/** Window travel on the longer axis of the visible source artwork. */
-export interface SquareCropWindow {
-  readonly axis: "horizontal" | "vertical";
-  readonly offset: number;
-  readonly maxOffset: number;
-}
 
 export type ImageResult =
   | { ok: true; image: EmojiImage; cropWindow?: SquareCropWindow }

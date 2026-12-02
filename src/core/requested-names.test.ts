@@ -1,6 +1,7 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { SquareCropWindow } from "../domain/index.ts";
 import { DiscordPort } from "../ports/index.ts";
 import { prepareRequestedEmote } from "../testing/requested-emotes.ts";
 import type { ConfirmableEmoteProposal } from "./index.ts";
@@ -83,10 +84,7 @@ describe("Requested Emote preparation and confirmation", () => {
     if (!original) throw new Error("Missing original");
     const backup = env.discord.emojiImageSnapshot(original.id);
     const emote = await env.sevenTv.resolveEmoteLink("https://7tv.app/emotes/a");
-    spyOn(env.sevenTv, "downloadImage").mockResolvedValue({
-      ok: true, image: { bytes: Uint8Array.of(42), animated: false },
-      cropWindow: { axis: "horizontal", maxOffset: 4, offset: 1 },
-    });
+    env.sevenTv.setArtworkSize("a", 8, 4);
     const preview = await env.core.prepareEmoteCrop(S, emote, { offset: 1 });
     if (preview.kind === "refused" || preview.kind === "not-importable") {
       if (over === 0) throw new Error("Missing replacement");
@@ -102,7 +100,7 @@ describe("Requested Emote preparation and confirmation", () => {
     const current = discord.emojis(S).find(e => e.name === "AA");
     if (!current) throw new Error("Missing replacement");
     expect(current.id).not.toBe(original.id);
-    expect(discord.emojiImageSnapshot(current.id)?.bytes).toEqual(Uint8Array.of(42));
+    expect(discord.emojiImageSnapshot(current.id)?.bytes).toEqual(Uint8Array.of(1));
     expect(discord.emojis(S).filter(e => e.name !== "AA")).toEqual(reserved);
     const state = await store.load(S);
     expect(state.findManaged("a")?.discordEmojiId).toBe(current.id);
@@ -327,10 +325,9 @@ describe("Requested Emote preparation and confirmation", () => {
     await core.linkSourceSet(S, userLink);
     const [existing] = discord.emojis(S);
     if (!existing) throw new Error("Expected a Source Set emoji");
-    const cropWindow = { axis: "horizontal", maxOffset: 4, offset: 2 } as const;
-    spyOn(sevenTv, "downloadImage").mockResolvedValue({
-      ok: false, reason: "too-large", previewImage: { bytes: Uint8Array.of(7), animated: false }, cropWindow,
-    });
+    const cropWindow = new SquareCropWindow("horizontal", 4, 2);
+    sevenTv.setImageSize("a", DiscordPort.EMOJI_MAX_BYTES + 1);
+    sevenTv.setArtworkSize("a", 8, 4);
     const original = discord.emojiImageSnapshot(existing.id);
     if (!original) throw new Error("Expected the existing emoji image");
     const preview = await prepare();

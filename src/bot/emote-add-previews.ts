@@ -1,6 +1,6 @@
 import type { APIEmbed } from "discord.js";
 import type { RequestedEmoteProposal, SyncCore } from "../core/index.ts";
-import { EmoteNamer, type EmoteFraming, type FeedbackMessage, type ServerId } from "../domain/index.ts";
+import { EmoteNamer, type CropNudge, type EmoteFraming, type FeedbackMessage, type ServerId } from "../domain/index.ts";
 import type { EmoteAddInteraction } from "./emote-add-interaction.ts";
 import type { EmoteAddPreview, EmoteFramingToggle, EmoteNudge } from "./emote-add-preview.ts";
 import { EmbedStyle } from "./embed-style.ts";
@@ -27,6 +27,8 @@ interface PendingEmoteAdd {
 
 export class EmoteAddPreviews {
   private static readonly PREVIEW_TTL_MS = 5 * 60_000;
+  private static readonly BUTTONS: Record<CropNudge, EmoteNudge> = { left: "nudge-left", right: "nudge-right", up: "nudge-up", down: "nudge-down" };
+  private static readonly DIRECTIONS: Record<EmoteNudge, CropNudge> = { "nudge-left": "left", "nudge-right": "right", "nudge-up": "up", "nudge-down": "down" };
   private readonly pending = new Map<string, PendingEmoteAdd>();
 
   public constructor(private readonly core: Pick<SyncCore, "addEmote" | "prepareEmoteCrop">) {}
@@ -62,15 +64,10 @@ export class EmoteAddPreviews {
       case "nudge-right":
       case "nudge-up":
       case "nudge-down": {
-        const { cropWindow } = preparation;
-        if (pending.framing === "full-frame" || !cropWindow || !EmoteAddPreviews.nudges(cropWindow).includes(action.kind)) {
-          return request.reply(EmoteAddPreviews.inactive());
-        }
-        const step = Math.ceil(cropWindow.maxOffset / 4);
-        const delta = action.kind === "nudge-left" || action.kind === "nudge-up" ? -step : step;
-        const offset = Math.max(0, Math.min(cropWindow.maxOffset, cropWindow.offset + delta));
+        const nudged = pending.framing === "full-frame" ? undefined : preparation.cropWindow?.nudge(EmoteAddPreviews.DIRECTIONS[action.kind]);
+        if (!nudged) return request.reply(EmoteAddPreviews.inactive());
         this.claim(previewId, pending);
-        return this.changeFraming(request, session, { offset });
+        return this.changeFraming(request, session, nudged.framing);
       }
     }
     if (action.kind === "cancel") {
@@ -136,7 +133,7 @@ export class EmoteAddPreviews {
   private static render(session: EmoteAddSession, preparation: PreviewPreparation, framing: EmoteFraming): EmoteAddPreview {
     const { emote, previewImage: image } = preparation;
     const framingToggle: EmoteFramingToggle | undefined = session.fullFrame.cropWindow ? (framing === "full-frame" ? "square-crop" : "full-frame") : undefined;
-    const nudges = framing === "full-frame" ? undefined : EmoteAddPreviews.nudges(preparation.cropWindow);
+    const nudges = framing === "full-frame" ? undefined : preparation.cropWindow?.nudges.map((direction) => EmoteAddPreviews.BUTTONS[direction]) ?? [];
     const preview = { emoteUrl: `https://7tv.app/emotes/${emote.id}`, originalName: emote.name, image, framingToggle, nudges };
     if (preparation.kind === "not-importable") {
       return {
@@ -147,15 +144,6 @@ export class EmoteAddPreviews {
     }
     const replacementLabel = preparation.kind === "replace" ? `${preparation.deleteFirst ? "Delete and replace" : "Replace"} ${preparation.defaultName}` : undefined;
     return { ...preview, replacementLabel, id: crypto.randomUUID(), defaultName: preparation.defaultName, slotNotice: preparation.slotNotice };
-  }
-
-  private static nudges(cropWindow: PreviewPreparation["cropWindow"]): readonly EmoteNudge[] {
-    if (!cropWindow) return [];
-    const { axis, offset, maxOffset } = cropWindow;
-    const nudges: EmoteNudge[] = [];
-    if (offset > 0) nudges.push(axis === "horizontal" ? "nudge-left" : "nudge-up");
-    if (offset < maxOffset) nudges.push(axis === "horizontal" ? "nudge-right" : "nudge-down");
-    return nudges;
   }
 
   private activate(preview: EmoteAddPreview, session: EmoteAddSession, preparation: PreviewPreparation, framing: EmoteFraming): void {

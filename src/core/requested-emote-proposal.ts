@@ -12,9 +12,10 @@ import {
   type FeedbackMessage,
   type ManagedEmote,
   type SevenTvEmote,
+  type SquareCropWindow,
 } from "../domain/index.ts";
 import { Logger, LogLevel } from "../logger.ts";
-import { DiscordPort, RateLimitError, type ImageResult, type SevenTvPort, type SquareCropWindow } from "../ports/index.ts";
+import { DiscordPort, RateLimitError, type ImageResult, type SevenTvPort } from "../ports/index.ts";
 import { SlotAcquisition } from "./slot-acquisition.ts";
 import type { SyncReport } from "./sync-report.ts";
 import type { SyncedServer } from "./synced-server.ts";
@@ -93,7 +94,7 @@ export class RequestedEmoteProposals {
     if (!result.ok) return this.unimportable(synced, snapshot, framing, existing, result);
     const image = RequestedEmoteProposals.copyImage(result.image);
 
-    const appliedFraming = typeof framing === "object" && result.cropWindow ? { offset: result.cropWindow.offset } : framing;
+    const appliedFraming = typeof framing === "object" && result.cropWindow ? result.cropWindow.framing : framing;
     if (managed && existing && framing !== "full-frame") {
       if (!result.cropWindow) return { kind: "refused", feedback: new EmoteAddCropUnavailableError().toFeedback() };
       const plan = await RequestedEmoteProposals.replacementPlan(synced, managed, image);

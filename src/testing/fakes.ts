@@ -3,6 +3,7 @@ import {
   MissingPermissionError,
   ServerQuotas,
   ServerState,
+  SquareCropWindow,
   type DiscordEmoji,
   type DiscordEmojiId,
   type EmojiImage,
@@ -211,6 +212,7 @@ export class FakeSevenTv extends SevenTvPort {
   private readonly sets = new Map<SevenTvSetId, SevenTvEmoteSet>();
   private readonly trending = new Map<TrendingPeriod, SevenTvEmoteId[]>();
   private readonly imageSizes = new Map<SevenTvEmoteId, number>();
+  private readonly artworkSizes = new Map<SevenTvEmoteId, { width: number; height: number }>();
 
   public addEmote(emote: SevenTvEmote, opts: { imageBytes?: number } = {}): void {
     this.emotes.set(emote.id, emote);
@@ -303,15 +305,26 @@ export class FakeSevenTv extends SevenTvPort {
     return this.downloads.get(id) ?? 0;
   }
 
-  public async downloadImage(id: SevenTvEmoteId, _framing?: EmoteFraming): Promise<ImageResult> {
+  /**
+   * Register the artwork size of an emote. A non-square emote gets a crop window; a crop's bytes are
+   * the single byte of its offset, so tests can tell framings apart without decoding images.
+   */
+  public setArtworkSize(id: SevenTvEmoteId, width: number, height: number): void {
+    this.artworkSizes.set(id, { width, height });
+  }
+
+  public async downloadImage(id: SevenTvEmoteId, framing: EmoteFraming = "full-frame"): Promise<ImageResult> {
     this.downloads.set(id, this.downloadCount(id) + 1);
     const emote = this.emotes.get(id);
     if (!emote || this.unavailableImages.has(id)) return { ok: false, reason: "unavailable" };
     const size = this.imageSizes.get(id) ?? 0;
+    const artwork = this.artworkSizes.get(id);
+    const cropWindow = artwork && SquareCropWindow.over(artwork.width, artwork.height, framing);
     if (size > DiscordPort.EMOJI_MAX_BYTES) {
-      return { ok: false, reason: "too-large", previewImage: { bytes: new Uint8Array(1024), animated: false } };
+      return { ok: false, reason: "too-large", previewImage: { bytes: new Uint8Array(1024), animated: false }, cropWindow };
     }
-    return { ok: true, image: { bytes: new Uint8Array(size), animated: emote.animated } };
+    const bytes = cropWindow && framing !== "full-frame" ? Uint8Array.of(cropWindow.offset) : new Uint8Array(size);
+    return { ok: true, image: { bytes, animated: emote.animated }, cropWindow };
   }
 
   private emote(id: SevenTvEmoteId): SevenTvEmote {

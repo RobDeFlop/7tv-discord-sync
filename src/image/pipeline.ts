@@ -1,7 +1,7 @@
 import sharp, { type Metadata, type Region, type Sharp } from "sharp";
-import type { EmoteFraming } from "../domain/index.ts";
+import { SquareCropWindow, type EmoteFraming } from "../domain/index.ts";
 import { Logger, LogLevel } from "../logger.ts";
-import { DiscordPort, type ImageResult, type SquareCropWindow } from "../ports/index.ts";
+import { DiscordPort, type ImageResult } from "../ports/index.ts";
 
 export interface PrepareOptions {
   /** Defaults to Discord's 256 KB emoji limit. Output must be strictly smaller. */
@@ -38,13 +38,7 @@ export class ImagePipeline {
       const width = bounds?.width ?? meta.width;
       const height = bounds?.height ?? meta.pageHeight ?? meta.height;
       const side = Math.min(width, height);
-      const maxOffset = Math.abs(width - height);
-      const requestedOffset = typeof framing === "object" && Number.isFinite(framing.offset) ? framing.offset : Math.floor(maxOffset / 2);
-      const cropWindow: SquareCropWindow | undefined = maxOffset && bounds !== null ? {
-        axis: width > height ? "horizontal" : "vertical",
-        offset: Math.max(0, Math.min(maxOffset, Math.floor(requestedOffset))),
-        maxOffset,
-      } : undefined;
+      const cropWindow = bounds === null ? undefined : SquareCropWindow.over(width, height, framing);
       const squareCrop = framing === "full-frame" ? undefined : cropWindow;
       // Compose trim and framing in source coordinates; do not extract a different region per frame.
       const crop = squareCrop ? {

@@ -1,9 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import type { APIEmbed } from "discord.js";
-import sharp from "sharp";
 import { Command, SyncCore } from "../core/index.ts";
 import type { ServerId } from "../domain/index.ts";
-import { ImagePipeline } from "../image/pipeline.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { DiscordPort } from "../ports/index.ts";
 import { EmoteAddInteraction, type EmoteAddAction } from "./emote-add-interaction.ts";
@@ -298,34 +296,13 @@ test.each([
 ])("trimmed previews nudge, confirm, and recreate the saved square through the Source Set (wide: $wide, animated: $animated)", async ({ wide, animated }) => {
   const { core, discord, interact, registry, run, sevenTv, store } = setup();
   sevenTv.addEmote({ id: "e1", name: "Pog", animated });
-  const width = wide ? 12 : 9;
-  const height = wide ? 9 : 12;
-  const artWidth = wide ? 8 : 4;
-  const artHeight = wide ? 4 : 8;
-  const frames = animated ? 2 : 1;
-  const pixels = Buffer.alloc(width * height * frames * 4);
-  for (let frame = 0; frame < frames; frame++) {
-    for (let y = 0; y < artHeight; y++) {
-      for (let x = 0; x < artWidth; x++) {
-        const longAxis = wide ? x : y;
-        if (animated && (frame === 0 ? longAxis > 4 : longAxis < 3)) continue;
-        const offset = ((frame * height + y + 3) * width + x + 1) * 4;
-        pixels[offset + (animated ? frame : longAxis < 2 ? 2 : longAxis < 6 ? 0 : 1)] = 255;
-        pixels[offset + 3] = 255;
-      }
-    }
-  }
-  const source = sharp(pixels, { raw: { width, height: height * frames, channels: 4, pageHeight: height } });
-  const input = await (animated ? source.webp({ lossless: true, delay: [50, 80] }) : source.png()).toBuffer();
-  const pipeline = new ImagePipeline();
-  spyOn(sevenTv, "downloadImage").mockImplementation(async (_id, framing) => pipeline.prepare(input, animated, framing));
+  sevenTv.setArtworkSize("e1", wide ? 8 : 4, wide ? 4 : 8);
 
   const first = animated ? await run("search", { name: "Pog" }) : await run("emote add", { link: EMOTE_LINK });
   const full = first.preview;
   if (!full?.id) throw new Error("Expected a full-frame preview");
   expect(full.framingToggle).toBe("square-crop");
   expect(full.nudges).toBeUndefined();
-  expect(await sharp(full.image.bytes, { animated: true }).metadata()).toMatchObject({ width: artWidth, height: artHeight * frames });
   expect((await interact(full.id, { kind: "name" })).formValue).toBe("Pog");
 
   const otherAdmin = new FakeEmoteAddInteraction(full.id, { kind: "square-crop" }, "other");
@@ -338,30 +315,15 @@ test.each([
   expect(cropped.id).not.toBe(full.id);
   expect((await interact(full.id, { kind: "submit", name: "Stale" })).text).toContain("no longer active");
   expect(cropped.nudges).toEqual(wide ? ["nudge-left", "nudge-right"] : ["nudge-up", "nudge-down"]);
-  const expectSquare = async (preview: EmoteAddPreview, offset: number) => {
-    const { data, info } = await sharp(preview.image.bytes, { animated: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    expect(info).toMatchObject({ width: 4, height: 4 * frames });
-    const expected = Buffer.alloc(4 * 4 * frames * 4);
-    for (let frame = 0; frame < frames; frame++) {
-      for (let y = 0; y < 4; y++) {
-        for (let x = 0; x < 4; x++) {
-          const sourceX = 1 + x + (wide ? offset : 0);
-          const sourceY = 3 + y + (wide ? 0 : offset);
-          const from = ((frame * height + sourceY) * width + sourceX) * 4;
-          pixels.copy(expected, ((frame * 4 + y) * 4 + x) * 4, from, from + 4);
-        }
-      }
-    }
-    expect(data).toEqual(expected);
-  };
-  await expectSquare(cropped, 2);
+  const expectOffset = (preview: EmoteAddPreview, offset: number) => expect(preview.image.bytes).toEqual(Uint8Array.of(offset));
+  expectOffset(cropped, 2);
   const direction = wide ? "nudge-right" : "nudge-up";
   const shifted = (await interact(cropped.id, { kind: direction })).preview;
   if (!shifted?.id) throw new Error("Expected a shifted crop");
-  await expectSquare(shifted, wide ? 3 : 1);
+  expectOffset(shifted, wide ? 3 : 1);
   const edge = (await interact(shifted.id, { kind: direction })).preview;
   if (!edge?.id) throw new Error("Expected a crop at the edge");
-  await expectSquare(edge, wide ? 4 : 0);
+  expectOffset(edge, wide ? 4 : 0);
   expect(edge.nudges).toEqual(wide ? ["nudge-left"] : ["nudge-down"]);
   expect((await interact(edge.id, { kind: direction })).text).toContain("no longer active");
   expect(await store.listServers()).toEqual([]);

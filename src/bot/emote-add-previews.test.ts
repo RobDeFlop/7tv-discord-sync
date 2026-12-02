@@ -1,7 +1,7 @@
 import { expect, mock, spyOn, test } from "bun:test";
 import type { APIEmbed } from "discord.js";
 import type { RequestedEmoteProposal, UploadProposal } from "../core/index.ts";
-import type { SyncResult } from "../domain/index.ts";
+import { SquareCropWindow, type SyncResult } from "../domain/index.ts";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmoteAddInteraction, type EmoteAddAction } from "./emote-add-interaction.ts";
 import type { EmoteAddPreview } from "./emote-add-preview.ts";
@@ -42,7 +42,7 @@ function setup(croppable?: true) {
   const previews = new EmoteAddPreviews({ addEmote, prepareEmoteCrop });
   const emote = { id: "emote", name: "Original Name", animated: false };
   const previewImage = { bytes: new Uint8Array([1, 2, 3]), animated: false };
-  const prepared: UploadProposal = { kind: "upload", emote, previewImage, defaultName: "Original_Name", framing: "full-frame", approvedDisplacement: null, defaultNameWasSuffixed: false, slotNotice: "Slot notice", cropWindow: croppable ? { axis: "horizontal", offset: 2, maxOffset: 4 } : undefined };
+  const prepared: UploadProposal = { kind: "upload", emote, previewImage, defaultName: "Original_Name", framing: "full-frame", approvedDisplacement: null, defaultNameWasSuffixed: false, slotNotice: "Slot notice", cropWindow: croppable ? new SquareCropWindow("horizontal", 4, 2) : undefined };
   const reply = previewOf(previews.open("server", "admin", "search", prepared), "Expected an actionable preview");
   if (reply.id === undefined) throw new Error("Expected an actionable preview");
   return { addEmote, previews, prepareEmoteCrop, prepared, reply, id: reply.id };
@@ -209,7 +209,7 @@ test.each(["add", "submit"] as const)("%s can only confirm the displayed nudge r
   const { addEmote, id, prepared, previews, prepareEmoteCrop } = setup(true);
   const crop: UploadProposal = { ...prepared, framing: "square-crop", cropWindow: undefined };
   prepareEmoteCrop.mockResolvedValueOnce({ ...crop,
-    cropWindow: { axis: "horizontal", offset: 2, maxOffset: 4 } });
+    cropWindow: new SquareCropWindow("horizontal", 4, 2) });
   const toggle = new Interaction(id, { kind: "square-crop" });
   await previews.handleInteraction(toggle);
   const centered = previewOf(toggle.updatePreview.mock.calls[0]?.[0], "Expected an active crop");
@@ -236,7 +236,7 @@ test.each(["add", "submit"] as const)("%s can only confirm the displayed nudge r
   expect(prepareEmoteCrop).toHaveBeenCalledTimes(2);
   expect(prepareEmoteCrop).toHaveBeenLastCalledWith("server", crop.emote, { offset: 3 });
   const shifted: UploadProposal = { ...crop, previewImage: { animated: true, bytes: Uint8Array.of(9) }, framing: { offset: 3 },
-    cropWindow: { axis: "horizontal", offset: 3, maxOffset: 4 } };
+    cropWindow: new SquareCropWindow("horizontal", 4, 3) };
   render.resolve(shifted);
   const next = await editing.promise;
   if (!next.id) throw new Error("Expected new controls");
