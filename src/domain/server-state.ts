@@ -143,6 +143,12 @@ export class ServerState {
     else this.requested[index] = copy;
   }
 
+  /** A Managed Emote now also stands for an explicit request: record it as one, keeping its framing. */
+  public promoteToRequested(emote: ManagedEmote, requestedName: string | undefined): void {
+    emote.promoteTo("requested");
+    this.addRequestedEmote({ ...this.findRequested(emote.sevenTvEmoteId), sevenTvEmoteId: emote.sevenTvEmoteId, requestedName });
+  }
+
   public linkUser(userId: SevenTvUserId): void {
     this.linkedUser = userId;
   }

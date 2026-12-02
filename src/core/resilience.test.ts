@@ -125,12 +125,8 @@ describe("state survives unexpected errors", () => {
     emotes(["a", "b"]);
     sevenTv.setEmotes("setA", "Main", ["a", "b"]);
     await core.linkSourceSet(S, userLink("u1"));
-    const deleteEmoji = discord.deleteEmoji.bind(discord);
-    const deletion = spyOn(discord, "deleteEmoji")
-      .mockImplementationOnce(deleteEmoji)
-      .mockRejectedValueOnce(new Error("delete failed"));
+    discord.failDeletesAfter(S, 1, new Error("delete failed"));
     await expect(core.apply(S, new UnlinkSourceSetCommand(false))).rejects.toThrow("delete failed");
-    deletion.mockRestore();
     expect((await store.load(S)).toSnapshot()).toMatchObject({
       linkedUserId: "u1",
       managedEmotes: [expect.objectContaining({ sevenTvEmoteId: "b", tier: "source" })],
@@ -146,9 +142,8 @@ describe("state survives unexpected errors", () => {
     if (!departed) throw new Error("Expected a second Managed Emote");
     discord.removeEmojiByHand(S, departed.id);
     const reserved = discord.seedEmoji(S, { name: "admin", animated: false });
-    const deletion = spyOn(discord, "deleteEmoji").mockRejectedValueOnce(new Error("delete failed"));
+    discord.failDeletesAfter(S, 0, new Error("delete failed"));
     await expect(core.removeEmote(S, "AA")).rejects.toThrow("delete failed");
-    deletion.mockRestore();
     expect((await store.load(S)).toSnapshot()).toMatchObject({
       managedEmotes: [expect.objectContaining({ sevenTvEmoteId: "a", tier: "source" })],
       reservedSlots: [expect.objectContaining({ discordEmojiId: reserved.id })],
