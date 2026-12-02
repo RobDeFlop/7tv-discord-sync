@@ -31,7 +31,7 @@ import type { SyncedServer } from "./synced-server.ts";
 
 export * from "./commands/index.ts";
 export type { SyncObserver, SyncUpdate } from "./sync-scheduler.ts";
-export type { ConfirmableEmoteProposal, NotImportableProposal, PromoteProposal, RefusedProposal, ReplaceProposal, RequestedEmoteProposal, UploadProposal } from "./requested-emote-proposal.ts";
+export type { ConfirmableEmoteProposal, RequestedEmoteProposal, UploadProposal } from "./requested-emote-proposal.ts";
 
 export interface EmoteAddConfirmation extends SyncResult {
   feedback: (FeedbackMessage & { retry?: string })[];

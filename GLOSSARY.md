@@ -27,6 +27,10 @@ _Avoid_: Emote set, channel set
 A 7TV emote a user explicitly added to a server via command, independent of the Source Set. Stays even if it leaves the Source Set.
 _Avoid_: Manual emote, custom emote, single emote
 
+**Requested Emote proposal**:
+What the admin gets if they confirm a Requested Emote preview: an upload, a promotion of an existing Managed Emote, or a replacement of its image. It also says why an emote cannot be imported.
+_Avoid_: Prepared emote, preparation
+
 **Trending Fill**:
 Popular 7TV emotes that occupy the remaining free slots. Opt-in.
 _Avoid_: Popular, auto-fill
