@@ -128,6 +128,30 @@ describe("Requested Emote preparation and confirmation", () => {
     expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(original.id);
   });
 
+  test("a failed rollback names the leftover staged emoji for manual deletion and keeps the original", async () => {
+    const { discord, store, confirm, original } = await replacement(false);
+    discord.failNextDeletes(S, new Error("delete failed"), new Error("cleanup failed"));
+    const result = await confirm();
+    const orphan = discord.emojis(S).find((e) => e.id !== original.id);
+    if (!orphan) throw new Error("Expected the staged emoji to remain");
+    expect(orphan.name).toBe("crop_preview");
+    expect(result.feedback.map((f) => f.text)).toContainEqual(expect.stringContaining(`crop_preview (ID ${orphan.id})`));
+    expect(result.feedback.map((f) => f.text)).toContainEqual(expect.stringContaining("crop was not saved"));
+    const state = await store.load(S);
+    expect(state.findManaged("a")?.discordEmojiId).toBe(original.id);
+    expect(state.findManagedByEmoji(orphan.id)).toBeUndefined();
+  });
+
+  test("the replacement is reported under the name it has on Discord", async () => {
+    const { confirm } = await replacement(false);
+    const { changes } = await confirm();
+    expect(changes).toEqual([
+      expect.objectContaining({ type: "deleted", name: "AA", reason: "replaced" }),
+      expect.objectContaining({ type: "created", name: "crop_preview" }),
+      { type: "renamed", from: "crop_preview", to: "AA" },
+    ]);
+  });
+
   test("a missing backup at quota prevents deletion", async () => {
     const { confirm, discord, original } = await replacement(true);
     discord.forgetEmojiImage(original.id);

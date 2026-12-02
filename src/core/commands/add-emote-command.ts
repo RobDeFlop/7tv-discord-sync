@@ -4,7 +4,6 @@ import {
   EmoteAddPromotionUnavailableError,
   QuotaFullError,
   type ManagedEmote,
-  type SevenTvEmote,
 } from "../../domain/index.ts";
 import type { SlotAcquisition } from "../slot-acquisition.ts";
 import type { SyncReport } from "../sync-report.ts";
@@ -28,11 +27,11 @@ export class AddEmoteCommand extends Command {
     const existing = synced.state.findManaged(emote.id);
     if (prepared instanceof PreparedEmotePromotion) {
       if (!existing || existing.discordEmojiId !== prepared.discordEmojiId) throw new EmoteAddPromotionUnavailableError();
-      return this.promote(synced, report, emote, existing);
+      return this.promote(synced, report, existing);
     }
     if (existing) {
       if (prepared.framing !== "full-frame") throw new EmoteAddCropUnavailableError();
-      return this.promote(synced, report, emote, existing);
+      return this.promote(synced, report, existing);
     }
 
     const approvedName = this.name ?? prepared.defaultName;
@@ -61,16 +60,10 @@ export class AddEmoteCommand extends Command {
   }
 
   /** Already managed: promote it to Requested and apply the approved name. */
-  private async promote(synced: SyncedServer, report: SyncReport, emote: SevenTvEmote, existing: ManagedEmote): Promise<void> {
-    const { state } = synced;
+  private async promote(synced: SyncedServer, report: SyncReport, existing: ManagedEmote): Promise<void> {
     const { name: liveName } = synced.emojiOf(existing);
     if (this.name === undefined && liveName !== this.prepared.defaultName) throw EmoteAddNameConflictError.changed();
-    const name = this.name === undefined ? liveName : await this.allocator.rename(synced, report, existing, this.name, true);
-    state.problemLedger.placed(emote.id);
-    if (existing.tier !== "requested") {
-      existing.promoteTo("requested");
-      state.addRequestedEmote({ ...state.findRequested(emote.id), sevenTvEmoteId: emote.id, requestedName: this.name });
-      report.say("info", `${name} is now a Requested Emote.`);
-    } else report.say("info", `${name} is already on this Server.`);
+    if (this.name !== undefined) await this.allocator.rename(synced, report, existing, this.name, true);
+    synced.promote(existing, this.name, report);
   }
 }

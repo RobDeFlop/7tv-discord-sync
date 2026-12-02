@@ -2,25 +2,40 @@ import {
   ManagedEmote,
   ServerQuotas,
   type Change,
-  type ManagedTier,
   type Quota,
   type DiscordEmoji,
   type EmojiImage,
-  type SevenTvEmoteId,
   type ServerId,
   type ServerState,
   type SlotOccupant,
 } from "../domain/index.ts";
+import { Logger, LogLevel } from "../logger.ts";
 import type { DiscordPort } from "../ports/index.ts";
 
 import type { SyncReport } from "./sync-report.ts";
 
 /** What a Managed Emote stands for: the 7TV emote, why it holds a Slot, and which quota it uses. */
-export interface ManagedLink {
-  sevenTvEmoteId: SevenTvEmoteId;
-  tier: ManagedTier;
-  quota: Quota;
-}
+type ManagedIdentity = Pick<ManagedEmote, "sevenTvEmoteId" | "tier" | "quota">;
+
+/**
+ * How `replaceManaged` ended. A replacement that fails before the original is gone keeps the
+ * original; it never leaves the Server without the emote.
+ */
+export type ReplaceOutcome =
+  | {
+    kind: "replaced";
+    /** The replacement as it exists on Discord. Its name differs from the wanted one if `renameFailure` is set. */
+    emoji: DiscordEmoji;
+    renameFailure?: unknown;
+  }
+  | { kind: "kept-original"; cause: unknown }
+  | {
+    kind: "kept-original-with-orphan";
+    cause: unknown;
+    /** The staged upload that could not be deleted. It is on Discord but unrecorded, so a later load sees a Reserved Slot. */
+    orphan: DiscordEmoji;
+    cleanupCause: unknown;
+  };
 
 /**
  * One Server's stored state together with its live Discord emojis, kept
@@ -84,30 +99,63 @@ export class SyncedServer {
    * Upload an emoji and record it as a Managed Emote in one step: the Discord write,
    * the ServerState entry, the cleared problem and the `created` change always go together.
    */
-  public async place(name: string, image: EmojiImage, link: ManagedLink, report: SyncReport): Promise<DiscordEmoji> {
+  public async place(name: string, image: EmojiImage, identity: ManagedIdentity, report: SyncReport): Promise<DiscordEmoji> {
     const created = await this.upload(name, image);
-    this.adopt(created, name, link, report);
+    this.record(created, name, identity, report);
     return created;
   }
 
   /**
-   * Upload an emoji the state does not know yet. The caller must follow with `adopt` or
-   * `discardStaged`; it exists so a replacement can be verified before the original goes.
+   * Replace a Managed Emote's image under `name`. The replacement is uploaded under `stagingName`
+   * first (`identity` is what it then stands for), so the original stays intact until the upload has succeeded; the original is then
+   * deleted and the replacement renamed to `name`. The Discord write, ServerState entry, problem
+   * ledger and report always go together, and the report only ever names emojis that exist.
+   * Never retries a failed delete of the original. Upload and rename failures are not domain
+   * outcomes: an upload failure throws with the original untouched, a rename failure is returned.
    */
-  public stage(name: string, image: EmojiImage): Promise<DiscordEmoji> {
-    return this.upload(name, image);
+  public async replaceManaged(
+    original: ManagedEmote,
+    image: EmojiImage,
+    identity: ManagedIdentity,
+    name: string,
+    stagingName: string,
+    report: SyncReport,
+  ): Promise<ReplaceOutcome> {
+    const staged = await this.upload(stagingName, image);
+    try {
+      await this.removeManaged(original, report, "replaced");
+    } catch (cause) {
+      try {
+        await this.erase(staged);
+      } catch (cleanupCause) {
+        Logger.write(LogLevel.warn, `replacement_orphaned server=${Logger.field(this.id)} emoji=${Logger.field(staged.id)}`);
+        return { kind: "kept-original-with-orphan", cause, orphan: staged, cleanupCause };
+      }
+      return { kind: "kept-original", cause };
+    }
+    this.record(staged, stagingName, identity, report);
+    try {
+      await this.renameEmoji(staged, name);
+    } catch (renameFailure) {
+      return { kind: "replaced", emoji: staged, renameFailure };
+    }
+    report.change({ type: "renamed", from: stagingName, to: name });
+    return { kind: "replaced", emoji: { ...staged, name } };
   }
 
-  /** Record a staged emoji as a Managed Emote. `name` is the name reported to the admin. */
-  public adopt(staged: DiscordEmoji, name: string, link: ManagedLink, report: SyncReport): void {
-    this.state.problemLedger.placed(link.sevenTvEmoteId);
-    this.state.addManagedEmote(new ManagedEmote(staged.id, link.sevenTvEmoteId, link.tier, link.quota));
-    report.change({ type: "created", name, animated: staged.animated, sevenTvEmoteId: link.sevenTvEmoteId, tier: link.tier });
-  }
-
-  /** Delete a staged emoji that was never adopted. */
-  public discardStaged(staged: DiscordEmoji): Promise<void> {
-    return this.erase(staged);
+  /**
+   * Make a Managed Emote a Requested Emote and say so. Clears its problem either way; an
+   * emote that already was one only gets the "already here" notice.
+   */
+  public promote(managed: ManagedEmote, requestedName: string | undefined, report: SyncReport): void {
+    const { name } = this.emojiOf(managed);
+    this.state.problemLedger.placed(managed.sevenTvEmoteId);
+    if (managed.tier === "requested") {
+      report.say("info", `${name} is already on this Server.`);
+      return;
+    }
+    this.state.promoteToRequested(managed, requestedName);
+    report.say("info", `${name} is now a Requested Emote.`);
   }
 
   public async renameEmoji(emoji: DiscordEmoji, name: string): Promise<void> {
@@ -125,6 +173,12 @@ export class SyncedServer {
     this.state.removeManagedEmote(managed);
     report.change({ type: "deleted", name: emoji.name, reason });
     return emoji;
+  }
+
+  private record(emoji: DiscordEmoji, name: string, identity: ManagedIdentity, report: SyncReport): void {
+    this.state.problemLedger.placed(identity.sevenTvEmoteId);
+    this.state.addManagedEmote(new ManagedEmote(emoji.id, identity.sevenTvEmoteId, identity.tier, identity.quota));
+    report.change({ type: "created", name, animated: emoji.animated, sevenTvEmoteId: identity.sevenTvEmoteId, tier: identity.tier });
   }
 
   private async upload(name: string, image: EmojiImage): Promise<DiscordEmoji> {

@@ -1,7 +1,7 @@
-import { EmoteAddCropUnavailableError, EmoteAddNameConflictError, EmoteNamer, ServerQuotas, type DiscordEmoji } from "../../domain/index.ts";
+import { EmoteAddCropUnavailableError, EmoteAddNameConflictError, EmoteNamer, ServerQuotas } from "../../domain/index.ts";
 import { Logger, LogLevel } from "../../logger.ts";
 import { DiscordPort, RateLimitError } from "../../ports/index.ts";
-import type { ManagedLink, SyncedServer } from "../synced-server.ts";
+import type { SyncedServer } from "../synced-server.ts";
 import type { SyncReport } from "../sync-report.ts";
 import { Command } from "./command.ts";
 import type { PreparedEmoteReplacement } from "./prepared-emote-add.ts";
@@ -20,29 +20,31 @@ export class ReplaceEmoteCommand extends Command {
     const quota = ServerQuotas.quotaOf(uploadImage.animated);
     const used = synced.usedIn(quota);
     const limit = (await synced.quotas()).limit();
-    const link: ManagedLink = { sevenTvEmoteId: emote.id, tier: "requested", quota };
-    let replacement: DiscordEmoji;
+    const identity = { sevenTvEmoteId: emote.id, tier: "requested", quota } as const;
     if (used < limit) {
       // Keep the original name and ID intact until the crop upload succeeds.
       const stagingName = EmoteNamer.unique("crop_preview", synced.emojiNames()).name;
-      replacement = await synced.stage(stagingName, uploadImage);
-      try {
-        await synced.removeManaged(original, report, "replaced");
-      } catch (error) {
-        // Never retry deleting the original to clean up an incomplete replacement.
-        try {
-          await synced.discardStaged(replacement);
-        } catch (cleanupError) {
-          report.say("error", `Replacement did not finish. Check Discord for the extra emoji with ID ${replacement.id}.`);
-          this.logFailure(synced, "cleanup_replacement", cleanupError);
-          if (cleanupError instanceof RateLimitError) throw cleanupError;
+      const outcome = await synced.replaceManaged(original, uploadImage, identity, name, stagingName, report);
+      if (outcome.kind !== "replaced") {
+        if (outcome.kind === "kept-original-with-orphan") {
+          report.say("error", `Replacement did not finish. Delete the extra emoji ${outcome.orphan.name} (ID ${outcome.orphan.id}) on Discord by hand.`);
+          this.logFailure(synced, "cleanup_replacement", outcome.cleanupCause);
+          if (outcome.cleanupCause instanceof RateLimitError) throw outcome.cleanupCause;
         }
-        this.logFailure(synced, "delete_original", error);
+        this.logFailure(synced, "delete_original", outcome.cause);
         report.say("error", `Could not finish replacing ${name}. The crop was not saved.`);
-        if (error instanceof RateLimitError) throw error;
+        if (outcome.cause instanceof RateLimitError) throw outcome.cause;
         return;
       }
-      synced.adopt(replacement, name, link, report);
+      synced.state.addRequestedEmote({ sevenTvEmoteId: emote.id, requestedName: name, framing });
+      if (outcome.renameFailure !== undefined) {
+        this.logFailure(synced, "rename_replacement", outcome.renameFailure);
+        report.say("error", `The crop was saved as ${outcome.emoji.name}, but restoring the name ${name} failed. Use Choose name on a full-frame preview to rename it.`);
+        if (outcome.renameFailure instanceof RateLimitError) throw outcome.renameFailure;
+        return;
+      }
+      report.say("info", `Replaced ${name} with the approved crop.`);
+      return;
     } else {
       if (!this.crop.deleteFirst || used !== limit || quota !== original.quota) {
         report.say("error", "The slot availability changed. Open a new preview; no emoji was deleted.");
@@ -58,11 +60,11 @@ export class ReplaceEmoteCommand extends Command {
       // Keep any previous request if neither upload succeeds. Never persist an unplaced crop.
       if (previous) synced.state.addRequestedEmote(previous);
       try {
-        replacement = await synced.place(name, uploadImage, link, report);
+        await synced.place(name, uploadImage, identity, report);
       } catch (error) {
         this.logFailure(synced, "upload_crop", error);
         try {
-          await synced.place(name, backup, { sevenTvEmoteId: emote.id, tier: original.tier, quota: original.quota }, report);
+          await synced.place(name, backup, original, report);
           report.say("error", `Crop upload failed. Restored the original image of ${name} with a new Discord ID.`);
         } catch (restoreError) {
           this.logFailure(synced, "restore_original", restoreError);
@@ -74,16 +76,6 @@ export class ReplaceEmoteCommand extends Command {
       }
     }
     synced.state.addRequestedEmote({ sevenTvEmoteId: emote.id, requestedName: name, framing });
-    if (replacement.name !== name) {
-      try {
-        await synced.renameEmoji(replacement, name);
-      } catch (error) {
-        this.logFailure(synced, "rename_replacement", error);
-        report.say("error", `The crop was saved as ${replacement.name}, but restoring the name ${name} failed. Use Choose name on a full-frame preview to rename it.`);
-        if (error instanceof RateLimitError) throw error;
-        return;
-      }
-    }
     report.say("info", `Replaced ${name} with the approved crop.`);
   }
 

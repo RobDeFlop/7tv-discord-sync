@@ -78,14 +78,21 @@ export class FakeDiscord extends DiscordPort {
 
   /** Make the next creates fail with `errors`, one per attempt, then let creates work again. */
   public failNextCreates(id: ServerId, ...errors: Error[]): void {
-    this.transientCreateFailures.set(id, errors);
+    this.transientCreateFailures.set(id, [...(this.transientCreateFailures.get(id) ?? []), ...errors]);
   }
 
   private readonly deleteFailures = new Map<ServerId, Error[]>();
 
   /** Make the next deletes fail with `errors`, one per attempt, then let deletes work again. */
   public failNextDeletes(id: ServerId, ...errors: Error[]): void {
-    this.deleteFailures.set(id, errors);
+    this.deleteFailures.set(id, [...(this.deleteFailures.get(id) ?? []), ...errors]);
+  }
+
+  private readonly deleteFailuresAfter = new Map<ServerId, { remaining: number; error: Error }>();
+
+  /** Let `successes` more deletes work, then make every later delete fail with `error`. */
+  public failDeletesAfter(id: ServerId, successes: number, error: Error): void {
+    this.deleteFailuresAfter.set(id, { remaining: successes, error });
   }
 
   /** Forget an emoji's image, as if it could no longer be downloaded. */
@@ -182,6 +189,8 @@ export class FakeDiscord extends DiscordPort {
     this.assertCanManage(id);
     const failure = this.deleteFailures.get(id)?.shift();
     if (failure) throw failure;
+    const limited = this.deleteFailuresAfter.get(id);
+    if (limited && limited.remaining-- <= 0) throw limited.error;
     this.removeEmojiByHand(id, emojiId);
   }
 
