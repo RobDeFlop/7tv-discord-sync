@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { DiscordPort } from "../ports/index.ts";
+import { prepareRequestedEmote } from "../testing/requested-emotes.ts";
 import type { ConfirmableEmoteProposal } from "./index.ts";
 
 const S = "server-1";
@@ -18,11 +19,7 @@ function setup() {
   sevenTv.addEmote({ id: "b", name: "BB", animated: false });
   sevenTv.setEmotes("setA", "Main", ["a"]);
   const names = () => discord.emojis(S).map((e) => e.name).sort();
-  const prepare = async (id = "a"): Promise<ConfirmableEmoteProposal> => {
-    const proposal = await core.prepareEmoteAdd(S, `https://7tv.app/emotes/${id}`);
-    if (proposal.kind === "refused" || proposal.kind === "not-importable") throw new Error(`Expected an importable preview for ${id}`);
-    return proposal;
-  };
+  const prepare = (id = "a"): Promise<ConfirmableEmoteProposal> => prepareRequestedEmote(core, S, id);
   const fill = (count: number) => {
     for (let i = 0; i < count; i++) discord.seedEmoji(S, { name: `hand${i}`, animated: false });
   };
@@ -317,6 +314,7 @@ describe("Requested Emote preparation and confirmation", () => {
     if (!existing) throw new Error("Expected a Source Set emoji");
     sevenTv.disableDownload("a");
     const prepared = await prepare();
+    expect(prepared.kind).toBe("promote");
     expect(discord.emojiImageSnapshot(existing.id)).toEqual(prepared.previewImage);
     const result = await core.addEmote(S, prepared);
     expect(result.feedback[0]?.text).toBe("AA is now a Requested Emote.");

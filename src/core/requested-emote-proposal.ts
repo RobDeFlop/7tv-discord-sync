@@ -88,13 +88,15 @@ export class RequestedEmoteProposals {
       Logger.write(LogLevel.warn, `emote_image_fallback operation=prepare_preview server=${Logger.field(synced.id)} emote=${Logger.field(emote.id)} ${Logger.failure(error)}`);
       return { ok: false, reason: "unavailable" };
     });
+    // Copy what the caller still holds, so later changes to it cannot alter what confirm uploads.
     const snapshot = { ...emote };
     if (!result.ok) return this.unimportable(synced, snapshot, framing, existing, result);
+    const image = RequestedEmoteProposals.copyImage(result.image);
 
     const appliedFraming = typeof framing === "object" && result.cropWindow ? { offset: result.cropWindow.offset } : framing;
     if (managed && existing && framing !== "full-frame") {
       if (!result.cropWindow) return { kind: "refused", feedback: new EmoteAddCropUnavailableError().toFeedback() };
-      const plan = await RequestedEmoteProposals.replacementPlan(synced, managed, result.image);
+      const plan = await RequestedEmoteProposals.replacementPlan(synced, managed, image);
       if (plan === "blocked") {
         return { kind: "refused", feedback: { level: "error", text: "Replacing this emoji would not free a usable slot. Free a slot and try again." } };
       }
@@ -102,7 +104,7 @@ export class RequestedEmoteProposals {
       return {
         kind: "replace",
         emote: snapshot,
-        previewImage: result.image,
+        previewImage: image,
         cropWindow: result.cropWindow,
         defaultName: existing.name,
         framing: appliedFraming,
@@ -117,7 +119,7 @@ export class RequestedEmoteProposals {
     return {
       kind: "upload",
       emote: snapshot,
-      previewImage: result.image,
+      previewImage: image,
       cropWindow: result.cropWindow,
       defaultName: slot?.name ?? existing?.name ?? emote.name,
       framing: appliedFraming,
@@ -133,6 +135,10 @@ export class RequestedEmoteProposals {
       case "upload": return this.confirmUpload(synced, report, proposal, name);
       case "promote": return this.confirmPromote(synced, report, proposal, name);
       case "replace": return this.confirmReplacement(synced, report, proposal);
+      default: {
+        const unreachable: never = proposal;
+        throw new Error(`Unhandled Requested Emote proposal: ${JSON.stringify(unreachable)}`);
+      }
     }
   }
 
@@ -149,7 +155,7 @@ export class RequestedEmoteProposals {
       const previewImage = await synced.downloadEmojiImage(existing);
       if (previewImage) return { kind: "promote", emote, previewImage, cropWindow, defaultName: existing.name, discordEmojiId: existing.id };
     }
-    if (result.reason === "too-large") return { kind: "not-importable", reason: result.reason, emote, previewImage: result.previewImage, cropWindow };
+    if (result.reason === "too-large") return { kind: "not-importable", reason: result.reason, emote, previewImage: RequestedEmoteProposals.copyImage(result.previewImage), cropWindow };
     const { message } = SlotAcquisition.imageFailure(emote, result.reason);
     return { kind: "refused", feedback: { level: "error", text: `Could not preview this emote. ${message}` } };
   }
@@ -188,8 +194,7 @@ export class RequestedEmoteProposals {
   }
 
   private async confirmPromote(synced: SyncedServer, report: SyncReport, proposal: PromoteProposal, name: string | undefined): Promise<void> {
-    const existing = synced.state.findManaged(proposal.emote.id);
-    if (!existing || existing.discordEmojiId !== proposal.discordEmojiId) throw new EmoteAddPromotionUnavailableError();
+    const existing = RequestedEmoteProposals.requireSameEmoji(synced.state.findManaged(proposal.emote.id), proposal.discordEmojiId, new EmoteAddPromotionUnavailableError());
     return this.promote(synced, report, existing, proposal.defaultName, name);
   }
 
@@ -203,8 +208,7 @@ export class RequestedEmoteProposals {
   /** Replace only the approved Managed Emote with the previewed crop. */
   private async confirmReplacement(synced: SyncedServer, report: SyncReport, proposal: ReplaceProposal): Promise<void> {
     const { originalId, defaultName: name, emote, framing, previewImage: image } = proposal;
-    const original = synced.state.findManaged(emote.id);
-    if (!original || original.discordEmojiId !== originalId) throw new EmoteAddCropUnavailableError();
+    const original = RequestedEmoteProposals.requireSameEmoji(synced.state.findManaged(emote.id), originalId, new EmoteAddCropUnavailableError());
     const emoji = synced.emojiOf(original);
     RequestedEmoteProposals.requireName(emoji, name);
     if (EmoteNamer.unique(name, synced.emojiNamesExcept(originalId)).suffixed) throw EmoteAddNameConflictError.taken(name);
@@ -276,6 +280,16 @@ export class RequestedEmoteProposals {
     const usage = await synced.usage(quota);
     if (usage.hasRoom()) return "room";
     return quota !== original.quota || usage.excess() > 0 ? "blocked" : "delete-first";
+  }
+
+  /** The Managed Emote must still be the Discord emoji the admin previewed; otherwise throw `error`. */
+  private static requireSameEmoji(managed: ManagedEmote | undefined, expectedId: DiscordEmojiId, error: Error): ManagedEmote {
+    if (!managed || managed.discordEmojiId !== expectedId) throw error;
+    return managed;
+  }
+
+  private static copyImage(image: EmojiImage): EmojiImage {
+    return { bytes: image.bytes.slice(), animated: image.animated };
   }
 
   /** The emoji must still carry the name the admin saw. */

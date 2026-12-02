@@ -84,6 +84,24 @@ test("a proposal is a snapshot of the emote it was prepared from", async () => {
   expect(emoji && discord.emojiImageSnapshot(emoji.id)).toEqual(previewImage);
   expect((await store.load(SERVER)).requestedEmotes).toMatchObject([{ sevenTvEmoteId: "e1", requestedName: "Original" }]);
 });
+test("a proposal keeps its own copy of the image the port returned", async () => {
+  const discord = new FakeDiscord();
+  discord.addServer(SERVER);
+  const sevenTv = new FakeSevenTv();
+  sevenTv.addEmote({ id: "e1", name: "Original", animated: false });
+  const shared = { bytes: Uint8Array.of(1, 2, 3), animated: false };
+  spyOn(sevenTv, "downloadImage").mockResolvedValue({ ok: true, image: shared });
+  const core = new SyncCore(sevenTv, discord, new FakeStore());
+
+  const proposal = await core.prepareEmoteAdd(SERVER, "https://7tv.app/emotes/e1");
+  if (proposal.kind !== "upload") throw new Error("Expected an upload proposal");
+  shared.bytes.fill(9);
+  await core.addEmote(SERVER, proposal);
+
+  const [emoji] = discord.emojis(SERVER);
+  expect(emoji && discord.emojiImageSnapshot(emoji.id)?.bytes).toEqual(Uint8Array.of(1, 2, 3));
+});
+
 test("core module imports nothing from discord.js, drizzle or sharp", async () => {
   const { Glob } = await import("bun");
   const files = [...new Glob("src/{core,domain,ports}/**/*.ts").scanSync(".")].filter(

@@ -1,13 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { SetTrendingCommand, SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
-
-/** Request an emote by id through the public prepare and confirm entry points. */
-async function addRequestedEmote(core: SyncCore, server: string, id: string, name?: string) {
-  const proposal = await core.prepareEmoteAdd(server, `https://7tv.app/emotes/${id}`);
-  if (proposal.kind === "refused" || proposal.kind === "not-importable") throw new Error(`Expected an importable preview for ${id}`);
-  return core.addEmote(server, proposal, name);
-}
+import { addRequestedEmote } from "../testing/requested-emotes.ts";
 
 const S = "server-1";
 const userLink = "https://7tv.app/users/u1";
