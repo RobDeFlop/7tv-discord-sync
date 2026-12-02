@@ -73,11 +73,11 @@ describe("Requested Emote preparation and confirmation", () => {
     expect(state.reservedSlots.map((r) => r.discordEmojiId)).toEqual([reserved.id]);
   });
 
-  async function replacement(atQuota: boolean) {
+  async function replacement(atQuota: boolean, over = 0) {
     const env = setup();
     env.sevenTv.setImageSize("a", 16);
     await env.core.linkSourceSet(S, userLink);
-    if (atQuota) env.fill(49);
+    if (atQuota) env.fill(49 + over);
     const original = env.discord.emojis(S)[0];
     if (!original) throw new Error("Missing original");
     const backup = env.discord.emojiImageSnapshot(original.id);
@@ -87,8 +87,11 @@ describe("Requested Emote preparation and confirmation", () => {
       cropWindow: { axis: "horizontal", maxOffset: 4, offset: 1 },
     });
     const preview = await env.core.prepareEmoteCrop(S, emote, { offset: 1 });
-    if (!("prepared" in preview)) throw new Error("Missing replacement");
-    return { ...env, original, backup, confirm: () => env.core.addEmote(S, preview.prepared) };
+    if (!("prepared" in preview)) {
+      if (over === 0) throw new Error("Missing replacement");
+      return { ...env, original, backup, refusal: preview, confirm: () => Promise.reject(new Error("No replacement was prepared")) };
+    }
+    return { ...env, original, backup, refusal: undefined, confirm: () => env.core.addEmote(S, preview.prepared) };
   }
 
   test.each([false, true])("replaces only the approved ID with the previewed crop (at quota: %p)", async (atQuota) => {
@@ -104,6 +107,30 @@ describe("Requested Emote preparation and confirmation", () => {
     expect(state.findManaged("a")?.discordEmojiId).toBe(current.id);
     expect(state.findRequested("a")?.framing).toEqual({ offset: 1 });
     expect((await confirm()).feedback[0]?.reason).toBe("emote-crop-unavailable");
+  });
+
+  test("a crop preview at the limit deletes first, but one over the limit is refused without a deletion", async () => {
+    const full = await replacement(true);
+    expect(full.refusal).toBeUndefined();
+    expect((await full.confirm()).feedback).toContainEqual({ level: "info", text: "Replaced AA with the approved crop." });
+    const over = await replacement(true, 1);
+    expect(over.discord.emojis(S)).toHaveLength(51);
+    expect(over.refusal && "feedback" in over.refusal ? over.refusal.feedback.text : undefined).toContain("would not free a usable slot");
+    expect(over.discord.emojis(S)).toContainEqual(over.original);
+    expect(over.discord.emojis(S)).toHaveLength(51);
+  });
+
+  test("confirming a delete-first crop deletes at the limit, but refuses without a deletion once the quota is over it", async () => {
+    const full = await replacement(true);
+    expect((await full.confirm()).feedback).toContainEqual({ level: "info", text: "Replaced AA with the approved crop." });
+    const { fill, discord, confirm, original } = await replacement(true);
+    fill(1);
+    expect(discord.emojis(S)).toHaveLength(51);
+    const result = await confirm();
+    expect(result.feedback[0]?.text).toContain("The slot availability changed");
+    expect(result.changes).toEqual([]);
+    expect(discord.emojis(S)).toHaveLength(51);
+    expect(discord.emojis(S)).toContainEqual(original);
   });
 
   test("a free-slot preview cannot authorize deleting first if the quota fills", async () => {

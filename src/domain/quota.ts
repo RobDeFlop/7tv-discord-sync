@@ -13,7 +13,12 @@ export class QuotaUsage {
     return this.used < this.limit;
   }
 
-  /** How many emojis the quota holds beyond its limit, after the boost level dropped. */
+  /** How many slots remain before the limit; never negative. */
+  public free(): number {
+    return Math.max(0, this.limit - this.used);
+  }
+
+  /** How far usage is over the limit (0 when at or under it), e.g. after the boost level dropped or emojis were added by hand. */
   public excess(): number {
     return Math.max(0, this.used - this.limit);
   }
