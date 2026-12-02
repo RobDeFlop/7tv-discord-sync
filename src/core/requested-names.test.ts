@@ -115,14 +115,14 @@ describe("Requested Emote preparation and confirmation", () => {
 
   test("a failed staged upload leaves the original in place", async () => {
     const { discord, confirm, original } = await replacement(false);
-    spyOn(discord, "createEmoji").mockRejectedValueOnce(new Error("upload failed"));
+    discord.failNextCreates(S, new Error("upload failed"));
     await expect(confirm()).rejects.toThrow("upload failed");
     expect(discord.emojis(S)).toEqual([original]);
   });
 
   test("a failed original deletion rolls back the staged upload", async () => {
     const { discord, store, confirm, original } = await replacement(false);
-    spyOn(discord, "deleteEmoji").mockRejectedValueOnce(new Error("delete failed"));
+    discord.failNextDeletes(S, new Error("delete failed"));
     expect((await confirm()).feedback[0]?.text).toContain("crop was not saved");
     expect(discord.emojis(S)).toEqual([original]);
     expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(original.id);
@@ -130,15 +130,14 @@ describe("Requested Emote preparation and confirmation", () => {
 
   test("a missing backup at quota prevents deletion", async () => {
     const { confirm, discord, original } = await replacement(true);
-    spyOn(discord, "downloadEmojiImage").mockResolvedValue(null);
+    discord.forgetEmojiImage(original.id);
     expect((await confirm()).feedback[0]?.text).toContain("No emoji was deleted");
     expect(discord.emojis(S)).toContainEqual(original);
   });
 
   test.each([false, true])("reports the actual restoration outcome after a failed crop upload (restore fails: %p)", async (fails) => {
     const { confirm, discord, backup, original, store } = await replacement(true);
-    const attempt = spyOn(discord, "createEmoji").mockRejectedValueOnce(new Error("upload failed"));
-    if (fails) attempt.mockRejectedValueOnce(new Error("restore failed"));
+    discord.failNextCreates(S, new Error("upload failed"), ...(fails ? [new Error("restore failed")] : []));
     const result = await confirm();
     expect(result.feedback[0]?.text).toContain(fails ? "restore the original image failed" : "Restored the original image");
     const state = await store.load(S);
