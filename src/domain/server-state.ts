@@ -1,5 +1,5 @@
 import { ProblemLedger } from "./problem-ledger.ts";
-import { ServerQuotas, type Quota } from "./quota.ts";
+import { ServerQuotas, type Quota, type QuotaUsage } from "./quota.ts";
 import { ManagedEmote, ReservedSlot } from "./slot-occupant.ts";
 import type { ManagedTier } from "./tier.ts";
 import type {
@@ -181,12 +181,7 @@ export class ServerState {
    * Slots are never listed, so fewer than `count` may come back.
    */
   public lowestPrecedence(quota: Quota, count: number): ManagedEmote[] {
-    return this.managed
-      .map((m, index) => ({ m, index }))
-      .filter(({ m }) => m.quota === quota)
-      .sort((a, b) => b.m.rank - a.m.rank || b.index - a.index)
-      .slice(0, Math.max(0, count))
-      .map(({ m }) => m);
+    return this.giveUpOrder(quota).slice(0, Math.max(0, count));
   }
 
   /**
@@ -195,14 +190,20 @@ export class ServerState {
    * same quota (ties: most recently added goes first). Reserved Slots and equal
    * or higher tiers are never displaced. Pure: the caller performs the plan.
    */
-  public planSlot(quota: Quota, tier: ManagedTier, used: number, limit: number): SlotPlan {
-    if (used < limit) return { ok: true, displace: null };
+  public planSlot(quota: Quota, tier: ManagedTier, usage: QuotaUsage): SlotPlan {
+    if (usage.hasRoom()) return { ok: true, displace: null };
     // One Displacement cannot free a Slot while the Server is already over quota.
-    if (used > limit) return { ok: false };
-    const victim = this.managed
-      .map((m, index) => ({ m, index }))
-      .filter(({ m }) => m.quota === quota && m.canBeDisplacedBy(tier))
-      .sort((a, b) => b.m.rank - a.m.rank || b.index - a.index)[0]?.m;
+    if (usage.excess() > 0) return { ok: false };
+    const victim = this.giveUpOrder(quota).find((m) => m.canBeDisplacedBy(tier));
     return victim ? { ok: true, displace: victim } : { ok: false };
+  }
+
+  /** The one Precedence + recency ordering: Managed Emotes of `quota`, lowest Precedence first, newest first within a tier. */
+  private giveUpOrder(quota: Quota): ManagedEmote[] {
+    return this.managed
+      .map((m, index) => ({ m, index }))
+      .filter(({ m }) => m.quota === quota)
+      .sort((a, b) => b.m.rank - a.m.rank || b.index - a.index)
+      .map(({ m }) => m);
   }
 }

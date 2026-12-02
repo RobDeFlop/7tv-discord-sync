@@ -131,10 +131,9 @@ export class SyncCore {
     if (existing && framing !== "full-frame") {
       if (!result.cropWindow) return { feedback: new EmoteAddCropUnavailableError().toFeedback() };
       const quota = ServerQuotas.quotaOf(result.image.animated);
-      const used = synced.usedIn(quota);
-      const limit = (await synced.quotas()).limit();
-      const deleteFirst = used >= limit;
-      if (deleteFirst && (quota !== ServerQuotas.quotaOf(existing.animated) || used > limit)) {
+      const usage = await synced.usage(quota);
+      const deleteFirst = !usage.hasRoom();
+      if (deleteFirst && (quota !== ServerQuotas.quotaOf(existing.animated) || usage.excess() > 0)) {
         return { feedback: { level: "error", text: "Replacing this emoji would not free a usable slot. Free a slot and try again." } };
       }
       const prepared = new PreparedEmoteReplacement(emote, existing.name, result.image, appliedFraming, existing.id, deleteFirst);

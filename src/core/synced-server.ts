@@ -3,6 +3,7 @@ import {
   ServerQuotas,
   type Change,
   type Quota,
+  QuotaUsage,
   type DiscordEmoji,
   type EmojiImage,
   type ServerId,
@@ -87,8 +88,9 @@ export class SyncedServer {
     return this.emojis.filter((e) => ServerQuotas.quotaOf(e.animated) === quota);
   }
 
-  public usedIn(quota: Quota): number {
-    return this.emojisIn(quota).length;
+  /** How full `quota` is against its limit: the one place the used-versus-limit question is answered. */
+  public async usage(quota: Quota): Promise<QuotaUsage> {
+    return new QuotaUsage(this.emojisIn(quota).length, (await this.quotas()).limit());
   }
 
   public downloadEmojiImage(emoji: DiscordEmoji): Promise<EmojiImage | null> {

@@ -18,10 +18,9 @@ export class ReplaceEmoteCommand extends Command {
     if (emoji.name !== name) throw EmoteAddNameConflictError.changed();
     if (EmoteNamer.unique(name, synced.emojiNamesExcept(originalId)).suffixed) throw EmoteAddNameConflictError.taken(name);
     const quota = ServerQuotas.quotaOf(uploadImage.animated);
-    const used = synced.usedIn(quota);
-    const limit = (await synced.quotas()).limit();
+    const usage = await synced.usage(quota);
     const identity = { sevenTvEmoteId: emote.id, tier: "requested", quota } as const;
-    if (used < limit) {
+    if (usage.hasRoom()) {
       // Keep the original name and ID intact until the crop upload succeeds.
       const stagingName = EmoteNamer.unique("crop_preview", synced.emojiNames()).name;
       const outcome = await synced.replaceManaged(original, uploadImage, identity, name, stagingName, report);
@@ -46,7 +45,7 @@ export class ReplaceEmoteCommand extends Command {
       report.say("info", `Replaced ${name} with the approved crop.`);
       return;
     } else {
-      if (!this.crop.deleteFirst || used !== limit || quota !== original.quota) {
+      if (!this.crop.deleteFirst || usage.excess() > 0 || quota !== original.quota) {
         report.say("error", "The slot availability changed. Open a new preview; no emoji was deleted.");
         return;
       }

@@ -12,9 +12,8 @@ import type { SyncedServer } from "./synced-server.ts";
  */
 export class QuotaShrink extends ReconcileStep {
   public override async run(synced: SyncedServer, report: SyncReport): Promise<void> {
-    const quotas = await synced.quotas();
     for (const quota of ServerQuotas.ALL) {
-      await this.shrink(synced, report, quota, synced.usedIn(quota) - quotas.limit());
+      await this.shrink(synced, report, quota, (await synced.usage(quota)).excess());
     }
   }
 
