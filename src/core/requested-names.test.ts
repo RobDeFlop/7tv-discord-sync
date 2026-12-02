@@ -100,7 +100,7 @@ describe("Requested Emote preparation and confirmation", () => {
     const current = discord.emojis(S).find(e => e.name === "AA");
     if (!current) throw new Error("Missing replacement");
     expect(current.id).not.toBe(original.id);
-    expect(discord.emojiImageSnapshot(current.id)?.bytes).toEqual(Uint8Array.of(1));
+    expect(discord.emojiImageSnapshot(current.id)?.bytes).toEqual(new TextEncoder().encode("1"));
     expect(discord.emojis(S).filter(e => e.name !== "AA")).toEqual(reserved);
     const state = await store.load(S);
     expect(state.findManaged("a")?.discordEmojiId).toBe(current.id);

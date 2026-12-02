@@ -31,6 +31,10 @@ _Avoid_: Manual emote, custom emote, single emote
 What the admin gets if they confirm a Requested Emote preview: an upload, a promotion of an existing Managed Emote, or a replacement of its image. It also says why an emote cannot be imported.
 _Avoid_: Prepared emote, preparation
 
+**Square crop**:
+A square window over a non-square Requested Emote's visible artwork that an admin can nudge along the long axis. The chosen offset is the saved framing; without it the emote keeps its full frame.
+_Avoid_: Crop mode, Thumbnail crop
+
 **Trending Fill**:
 Popular 7TV emotes that occupy the remaining free slots. Opt-in.
 _Avoid_: Popular, auto-fill

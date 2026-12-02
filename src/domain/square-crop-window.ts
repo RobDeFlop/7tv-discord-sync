@@ -12,13 +12,17 @@ export class SquareCropWindow {
 
   public readonly offset: number;
 
-  /** A non-finite or out-of-range offset is clamped into the travel. */
+  /**
+   * `maxOffset` must be a positive integer (a square has no window); anything else throws.
+   * A non-finite offset centres the window and an out-of-range one is clamped into the travel.
+   */
   public constructor(
     public readonly axis: "horizontal" | "vertical",
     public readonly maxOffset: number,
     offset: number,
   ) {
-    this.offset = Math.max(0, Math.min(maxOffset, Math.floor(offset)));
+    if (!Number.isInteger(maxOffset) || maxOffset <= 0) throw new Error(`Crop travel must be a positive integer, got ${maxOffset}`);
+    this.offset = Math.max(0, Math.min(maxOffset, Math.floor(Number.isFinite(offset) ? offset : maxOffset / 2)));
   }
 
   /**
@@ -28,7 +32,7 @@ export class SquareCropWindow {
   public static over(width: number, height: number, framing: EmoteFraming): SquareCropWindow | undefined {
     const maxOffset = Math.abs(width - height);
     if (maxOffset === 0) return undefined;
-    const offset = typeof framing === "object" && Number.isFinite(framing.offset) ? framing.offset : maxOffset / 2;
+    const offset = typeof framing === "object" ? framing.offset : Number.NaN;
     return new SquareCropWindow(width > height ? "horizontal" : "vertical", maxOffset, offset);
   }
 
@@ -39,10 +43,10 @@ export class SquareCropWindow {
 
   /** The directions the window can still move, in the order the controls are shown. */
   public get nudges(): readonly CropNudge[] {
-    const [before, after]: readonly CropNudge[] = this.axis === "horizontal" ? ["left", "right"] : ["up", "down"];
+    const [before, after]: readonly [CropNudge, CropNudge] = this.axis === "horizontal" ? ["left", "right"] : ["up", "down"];
     const available: CropNudge[] = [];
-    if (this.offset > 0 && before) available.push(before);
-    if (this.offset < this.maxOffset && after) available.push(after);
+    if (this.offset > 0) available.push(before);
+    if (this.offset < this.maxOffset) available.push(after);
     return available;
   }
 

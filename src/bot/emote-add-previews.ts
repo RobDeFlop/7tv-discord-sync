@@ -27,8 +27,10 @@ interface PendingEmoteAdd {
 
 export class EmoteAddPreviews {
   private static readonly PREVIEW_TTL_MS = 5 * 60_000;
-  private static readonly BUTTONS: Record<CropNudge, EmoteNudge> = { left: "nudge-left", right: "nudge-right", up: "nudge-up", down: "nudge-down" };
-  private static readonly DIRECTIONS: Record<EmoteNudge, CropNudge> = { "nudge-left": "left", "nudge-right": "right", "nudge-up": "up", "nudge-down": "down" };
+  /** The one pairing of window direction and button, read in both directions. */
+  private static readonly NUDGES: readonly (readonly [CropNudge, EmoteNudge])[] = [
+    ["left", "nudge-left"], ["right", "nudge-right"], ["up", "nudge-up"], ["down", "nudge-down"],
+  ];
   private readonly pending = new Map<string, PendingEmoteAdd>();
 
   public constructor(private readonly core: Pick<SyncCore, "addEmote" | "prepareEmoteCrop">) {}
@@ -64,7 +66,9 @@ export class EmoteAddPreviews {
       case "nudge-right":
       case "nudge-up":
       case "nudge-down": {
-        const nudged = pending.framing === "full-frame" ? undefined : preparation.cropWindow?.nudge(EmoteAddPreviews.DIRECTIONS[action.kind]);
+        const button = action.kind;
+        const direction = EmoteAddPreviews.NUDGES.find(([, candidate]) => candidate === button)?.[0];
+        const nudged = pending.framing === "full-frame" || !direction ? undefined : preparation.cropWindow?.nudge(direction);
         if (!nudged) return request.reply(EmoteAddPreviews.inactive());
         this.claim(previewId, pending);
         return this.changeFraming(request, session, nudged.framing);
@@ -138,7 +142,7 @@ export class EmoteAddPreviews {
   private static render(session: EmoteAddSession, preparation: PreviewPreparation, framing: EmoteFraming): EmoteAddPreview {
     const { emote, previewImage: image } = preparation;
     const framingToggle: EmoteFramingToggle | undefined = session.fullFrame.cropWindow ? (framing === "full-frame" ? "square-crop" : "full-frame") : undefined;
-    const nudges = framing === "full-frame" ? undefined : preparation.cropWindow?.nudges.map((direction) => EmoteAddPreviews.BUTTONS[direction]) ?? [];
+    const nudges = framing === "full-frame" ? undefined : preparation.cropWindow?.nudges.flatMap((direction) => EmoteAddPreviews.NUDGES.filter(([candidate]) => candidate === direction).map(([, button]) => button)) ?? [];
     const preview = { emoteUrl: `https://7tv.app/emotes/${emote.id}`, originalName: emote.name, image, framingToggle, nudges };
     if (preparation.kind === "not-importable") {
       return {

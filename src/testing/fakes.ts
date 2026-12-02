@@ -307,7 +307,7 @@ export class FakeSevenTv extends SevenTvPort {
 
   /**
    * Register the artwork size of an emote. A non-square emote gets a crop window; a crop's bytes are
-   * the single byte of its offset, so tests can tell framings apart without decoding images.
+   * the decimal text of its offset, so tests can tell framings apart without decoding images.
    */
   public setArtworkSize(id: SevenTvEmoteId, width: number, height: number): void {
     this.artworkSizes.set(id, { width, height });
@@ -323,7 +323,7 @@ export class FakeSevenTv extends SevenTvPort {
     if (size > DiscordPort.EMOJI_MAX_BYTES) {
       return { ok: false, reason: "too-large", previewImage: { bytes: new Uint8Array(1024), animated: false }, cropWindow };
     }
-    const bytes = cropWindow && framing !== "full-frame" ? Uint8Array.of(cropWindow.offset) : new Uint8Array(size);
+    const bytes = cropWindow && framing !== "full-frame" ? new TextEncoder().encode(String(cropWindow.offset)) : new Uint8Array(size);
     return { ok: true, image: { bytes, animated: emote.animated }, cropWindow };
   }
 
