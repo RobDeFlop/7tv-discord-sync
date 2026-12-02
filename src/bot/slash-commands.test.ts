@@ -413,8 +413,8 @@ test.each([
   const other = "other-server";
   discord.addServer(other);
   const otherPreview = await restarted.prepareEmoteAdd(other, EMOTE_LINK);
-  if (!("prepared" in otherPreview)) throw new Error("Expected a full-frame preview on the other Server");
-  await restarted.addEmote(other, otherPreview.prepared);
+  if (otherPreview.kind !== "upload") throw new Error("Expected a full-frame preview on the other Server");
+  await restarted.addEmote(other, otherPreview);
   const [otherEmoji] = discord.emojis(other);
   expect(otherEmoji && discord.emojiImageSnapshot(otherEmoji.id)).toEqual(full.image);
   expect((await store.load(other)).requestedEmotes).toEqual([{ sevenTvEmoteId: "e1", requestedName: "Pog" }]);

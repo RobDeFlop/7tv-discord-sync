@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { DiscordPort } from "../ports/index.ts";
-import { prepareRequestedEmote } from "../testing/requested-emotes.ts";
+import type { ConfirmableEmoteProposal } from "./index.ts";
 
 const S = "server-1";
 const userLink = "https://7tv.app/users/u1";
@@ -18,7 +18,11 @@ function setup() {
   sevenTv.addEmote({ id: "b", name: "BB", animated: false });
   sevenTv.setEmotes("setA", "Main", ["a"]);
   const names = () => discord.emojis(S).map((e) => e.name).sort();
-  const prepare = (id = "a") => prepareRequestedEmote(core, S, id);
+  const prepare = async (id = "a"): Promise<ConfirmableEmoteProposal> => {
+    const proposal = await core.prepareEmoteAdd(S, `https://7tv.app/emotes/${id}`);
+    if (proposal.kind === "refused" || proposal.kind === "not-importable") throw new Error(`Expected an importable preview for ${id}`);
+    return proposal;
+  };
   const fill = (count: number) => {
     for (let i = 0; i < count; i++) discord.seedEmoji(S, { name: `hand${i}`, animated: false });
   };
@@ -29,7 +33,7 @@ describe("Requested Emote preparation and confirmation", () => {
   test("adds the exact name and bytes previously shown without writing during preview", async () => {
     const { core, discord, names, prepare, sevenTv, store } = setup();
     sevenTv.renameEmote("a", "Cat Face");
-    const { prepared, previewImage } = await prepare();
+    const prepared = await prepare();
     expect(prepared.defaultName).toBe("Cat_Face");
     expect(await store.listServers()).toEqual([]);
     expect(names()).toEqual([]);
@@ -37,7 +41,7 @@ describe("Requested Emote preparation and confirmation", () => {
     expect((await core.addEmote(S, prepared)).feedback).toEqual([{ level: "info", text: "Added Cat_Face." }]);
     expect(sevenTv.downloadCount("a")).toBe(1);
     const [emoji] = discord.emojis(S);
-    expect(emoji && discord.emojiImageSnapshot(emoji.id)).toEqual(previewImage);
+    expect(emoji && discord.emojiImageSnapshot(emoji.id)).toEqual(prepared.previewImage);
     expect((await store.load(S)).requestedEmotes).toEqual([{ sevenTvEmoteId: "a", requestedName: "Cat_Face" }]);
   });
 
@@ -45,8 +49,8 @@ describe("Requested Emote preparation and confirmation", () => {
     const { core, discord, sevenTv, store } = setup();
     const emote = await sevenTv.resolveEmoteLink("https://7tv.app/emotes/a");
     const crop = await core.prepareEmoteCrop(S, emote);
-    if (!("prepared" in crop)) throw new Error("Expected a prepared crop");
-    await core.addEmote(S, crop.prepared);
+    if (crop.kind === "refused" || crop.kind === "not-importable") throw new Error("Expected a prepared crop");
+    await core.addEmote(S, crop);
     const [existing] = discord.emojis(S);
     if (!existing) throw new Error("Expected the approved emoji");
     discord.removeEmojiByHand(S, existing.id);
@@ -59,11 +63,11 @@ describe("Requested Emote preparation and confirmation", () => {
     const { core, discord, sevenTv, store } = setup();
     const emote = await sevenTv.resolveEmoteLink("https://7tv.app/emotes/a");
     const crop = await core.prepareEmoteCrop(S, emote);
-    if (!("prepared" in crop)) throw new Error("Expected a prepared crop");
+    if (crop.kind === "refused" || crop.kind === "not-importable") throw new Error("Expected a prepared crop");
     await core.linkSourceSet(S, userLink);
     const reserved = discord.seedEmoji(S, { name: "Custom", animated: false });
     const before = discord.emojis(S);
-    const result = await core.addEmote(S, crop.prepared, "Custom");
+    const result = await core.addEmote(S, crop, "Custom");
     expect(result.feedback[0]?.reason).toBe("emote-crop-unavailable");
     expect(result.changes).toEqual([]);
     expect(discord.emojis(S)).toEqual(before);
@@ -87,11 +91,11 @@ describe("Requested Emote preparation and confirmation", () => {
       cropWindow: { axis: "horizontal", maxOffset: 4, offset: 1 },
     });
     const preview = await env.core.prepareEmoteCrop(S, emote, { offset: 1 });
-    if (!("prepared" in preview)) {
+    if (preview.kind === "refused" || preview.kind === "not-importable") {
       if (over === 0) throw new Error("Missing replacement");
       return { ...env, original, backup, refusal: preview, confirm: () => Promise.reject(new Error("No replacement was prepared")) };
     }
-    return { ...env, original, backup, refusal: undefined, confirm: () => env.core.addEmote(S, preview.prepared) };
+    return { ...env, original, backup, refusal: undefined, confirm: () => env.core.addEmote(S, preview) };
   }
 
   test.each([false, true])("replaces only the approved ID with the previewed crop (at quota: %p)", async (atQuota) => {
@@ -115,7 +119,7 @@ describe("Requested Emote preparation and confirmation", () => {
     expect((await full.confirm()).feedback).toContainEqual({ level: "info", text: "Replaced AA with the approved crop." });
     const over = await replacement(true, 1);
     expect(over.discord.emojis(S)).toHaveLength(51);
-    expect(over.refusal && "feedback" in over.refusal ? over.refusal.feedback.text : undefined).toContain("would not free a usable slot");
+    expect(over.refusal?.kind === "refused" ? over.refusal.feedback.text : undefined).toContain("would not free a usable slot");
     expect(over.discord.emojis(S)).toContainEqual(over.original);
     expect(over.discord.emojis(S)).toHaveLength(51);
   });
@@ -208,10 +212,10 @@ describe("Requested Emote preparation and confirmation", () => {
   test("an approved suffixed default warns once and stays current while managed", async () => {
     const { core, discord, prepare } = setup();
     discord.seedEmoji(S, { name: "AA", animated: false });
-    const { prepared } = await prepare();
+    const prepared = await prepare();
     expect(prepared.defaultName).toBe("AA_2");
     expect((await core.addEmote(S, prepared)).feedback.filter(({ level }) => level === "warning")).toHaveLength(1);
-    expect((await core.addEmote(S, (await prepare()).prepared)).feedback.filter(({ level }) => level === "warning")).toEqual([]);
+    expect((await core.addEmote(S, await prepare())).feedback.filter(({ level }) => level === "warning")).toEqual([]);
     await core.reconcile(S);
     expect((await core.status(S)).problems).toMatchObject([{ kind: "renamed-with-suffix", sevenTvEmoteId: "a" }]);
     await core.removeEmote(S, "AA_2");
@@ -224,9 +228,9 @@ describe("Requested Emote preparation and confirmation", () => {
     fill(49);
     await core.linkSourceSet(S, userLink);
     sevenTv.renameEmote("b", "AA");
-    const { prepared, slotNotice } = await prepare("b");
+    const prepared = await prepare("b");
     expect(prepared.defaultName).toBe("AA");
-    expect(slotNotice).toContain("Managed Emote (AA)");
+    expect(prepared.slotNotice).toContain("Managed Emote (AA)");
     const result = await core.addEmote(S, prepared);
     expect(result.changes).toEqual([
       { type: "deleted", name: "AA", reason: "displaced" },
@@ -239,8 +243,8 @@ describe("Requested Emote preparation and confirmation", () => {
     const { core, discord, fill, names, prepare } = setup();
     fill(48);
     await core.linkSourceSet(S, userLink);
-    const { prepared, slotNotice } = await prepare("b");
-    expect(slotNotice).toBeUndefined();
+    const prepared = await prepare("b");
+    expect(prepared.slotNotice).toBeUndefined();
     discord.seedEmoji(S, { name: "held", animated: false });
     expect((await core.addEmote(S, prepared)).feedback[0]).toMatchObject({ reason: "emote-slot-changed" });
     expect(names()).toContain("AA");
@@ -250,8 +254,8 @@ describe("Requested Emote preparation and confirmation", () => {
   test("a full quota with no possible Displacement previews the condition and confirms without a write", async () => {
     const { core, fill, prepare, names } = setup();
     fill(50);
-    const { prepared, slotNotice } = await prepare();
-    expect(slotNotice).toContain("No Managed Emote is eligible for displacement");
+    const prepared = await prepare();
+    expect(prepared.slotNotice).toContain("No Managed Emote is eligible for displacement");
     const result = await core.addEmote(S, prepared);
     expect(result.feedback[0]?.text).toContain("No free static slot");
     expect(result.changes).toEqual([]);
@@ -264,8 +268,8 @@ describe("Requested Emote preparation and confirmation", () => {
     await core.linkSourceSet(S, userLink);
     discord.seedEmoji(S, { name: "held", animated: false });
     const before = discord.emojis(S);
-    const { prepared, slotNotice } = await prepare("b");
-    expect(slotNotice).toContain("No Managed Emote is eligible for displacement");
+    const prepared = await prepare("b");
+    expect(prepared.slotNotice).toContain("No Managed Emote is eligible for displacement");
     const result = await core.addEmote(S, prepared);
     expect(result.feedback[0]?.text).toContain("No free static slot");
     expect(result.changes).toEqual([]);
@@ -275,7 +279,7 @@ describe("Requested Emote preparation and confirmation", () => {
   test("a name taken by an overlapping confirmation fails under the Server lock", async () => {
     const { core, names, prepare } = setup();
     const [first, second] = await Promise.all([prepare(), prepare("b")]);
-    const outcomes = await Promise.all([core.addEmote(S, first.prepared, "Same"), core.addEmote(S, second.prepared, "same")]);
+    const outcomes = await Promise.all([core.addEmote(S, first, "Same"), core.addEmote(S, second, "same")]);
     expect(outcomes.flatMap(({ changes }) => changes)).toHaveLength(1);
     const errors = outcomes.flatMap(({ feedback }) => feedback).filter(({ level }) => level === "error");
     expect(errors).toMatchObject([{ reason: "emote-name-taken", retry: "and choose another name." }]);
@@ -285,7 +289,7 @@ describe("Requested Emote preparation and confirmation", () => {
   test("a name changed on an existing Managed Emote must be reviewed again", async () => {
     const { core, discord, prepare, store } = setup();
     await core.linkSourceSet(S, userLink);
-    const { prepared } = await prepare();
+    const prepared = await prepare();
     const [existing] = discord.emojis(S);
     if (!existing) throw new Error("Expected a Source Set emoji");
     await discord.renameEmoji(S, existing.id, "Changed");
@@ -296,7 +300,7 @@ describe("Requested Emote preparation and confirmation", () => {
   test("a promotion rechecks a custom name and never chooses a suffix on conflict", async () => {
     const { core, discord, names, prepare, store } = setup();
     await core.linkSourceSet(S, userLink);
-    const { prepared } = await prepare();
+    const prepared = await prepare();
     discord.seedEmoji(S, { name: "Wave", animated: false });
     expect((await core.addEmote(S, prepared, "Wave")).feedback[0]?.reason).toBe("emote-name-taken");
     expect((await store.load(S)).findManaged("a")?.tier).toBe("source");
@@ -312,8 +316,8 @@ describe("Requested Emote preparation and confirmation", () => {
     const [existing] = discord.emojis(S);
     if (!existing) throw new Error("Expected a Source Set emoji");
     sevenTv.disableDownload("a");
-    const { prepared, previewImage } = await prepare();
-    expect(discord.emojiImageSnapshot(existing.id)).toEqual(previewImage);
+    const prepared = await prepare();
+    expect(discord.emojiImageSnapshot(existing.id)).toEqual(prepared.previewImage);
     const result = await core.addEmote(S, prepared);
     expect(result.feedback[0]?.text).toBe("AA is now a Requested Emote.");
     expect(discord.emojis(S)).toEqual([existing]);
@@ -334,7 +338,7 @@ describe("Requested Emote preparation and confirmation", () => {
     const preview = await prepare();
     expect(preview.previewImage).toEqual(original);
     expect(preview.cropWindow).toEqual(cropWindow);
-    const result = await core.addEmote(S, preview.prepared);
+    const result = await core.addEmote(S, preview);
     expect(result.feedback[0]?.text).toBe("AA is now a Requested Emote.");
     expect(discord.emojis(S)).toEqual([existing]);
     expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(existing.id);
@@ -346,7 +350,7 @@ describe("Requested Emote preparation and confirmation", () => {
     const [existing] = discord.emojis(S);
     if (!existing) throw new Error("Expected a Source Set emoji");
     sevenTv.setImageSize("a", DiscordPort.EMOJI_MAX_BYTES + 1);
-    const { prepared } = await prepare();
+    const prepared = await prepare();
     discord.removeEmojiByHand(S, existing.id);
     sevenTv.setImageSize("a", 1024);
     await core.reconcile(S);
@@ -364,20 +368,20 @@ describe("Requested Emote preparation and confirmation", () => {
     const [existing] = discord.emojis(S);
     if (!existing) throw new Error("Expected a Source Set emoji");
     await discord.renameEmoji(S, existing.id, "MirrorName");
-    const { prepared, previewImage } = await prepare();
+    const prepared = await prepare();
     discord.removeEmojiByHand(S, existing.id);
     sevenTv.disableDownload("a");
     expect((await core.addEmote(S, prepared)).feedback[0]?.text).toBe("Added MirrorName.");
     const [created] = discord.emojis(S);
     expect(created?.id).not.toBe(existing.id);
-    expect(created && discord.emojiImageSnapshot(created.id)).toEqual(previewImage);
+    expect(created && discord.emojiImageSnapshot(created.id)).toEqual(prepared.previewImage);
   });
 
   test("an upload failure persists the displaced victim as pending until reconciliation restores it", async () => {
     const { core, discord, fill, names, prepare } = setup();
     fill(49);
     await core.linkSourceSet(S, userLink);
-    const { prepared } = await prepare("b");
+    const prepared = await prepare("b");
     discord.failCreatesAfter(S, 0, new Error("upload failed"));
     expect((await core.addEmote(S, prepared)).feedback.filter(({ level }) => level === "error")[0]?.text).toMatch(/AA.*next sync/);
     expect((await core.status(S)).problems).toMatchObject([{ kind: "pending", sevenTvEmoteId: "a" }]);

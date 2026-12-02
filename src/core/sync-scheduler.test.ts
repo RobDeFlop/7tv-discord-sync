@@ -78,10 +78,10 @@ test("a rate-limited Requested Emote preserves its displacement and queues recov
     sevenTv.setEmotes("set", "Set", ["source"]);
     await core.linkSourceSet(server, "https://7tv.app/users/user");
     const preview = await core.prepareEmoteAdd(server, "https://7tv.app/emotes/request");
-    if (!("prepared" in preview)) throw new Error("Expected an importable preview");
+    if (preview.kind === "refused" || preview.kind === "not-importable") throw new Error("Expected an importable preview");
     discord.failCreatesAfter(server, 0, new RateLimitError(2_000));
 
-    const result = await core.addEmote(server, preview.prepared);
+    const result = await core.addEmote(server, preview);
     expect(result.feedback).toContainEqual({ level: "warning", text: expect.stringContaining("rate limit") });
     expect(result.feedback).not.toContainEqual({ level: "error", text: expect.any(String) });
     expect(result.changes).toEqual([{ type: "deleted", name: "Mirror", reason: "displaced" }]);
