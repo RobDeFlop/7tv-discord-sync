@@ -111,6 +111,11 @@ export class EmoteAddPreviews {
       case "emote-crop-unavailable": return "to start over.";
       case "emote-slot-changed": return "to review the slot.";
       case undefined: return undefined;
+      default: {
+        // A new feedback reason must choose its retry ending (or none) here to compile.
+        const unhandled: never = reason;
+        return unhandled;
+      }
     }
   }
 

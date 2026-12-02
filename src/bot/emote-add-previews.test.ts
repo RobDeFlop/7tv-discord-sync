@@ -85,6 +85,8 @@ test("feedback without a retry reason is shown as the core wrote it", async () =
   addEmote.mockResolvedValueOnce({ changes: [], feedback: [{ level: "error", text: "Not added." }] });
   const add = new Interaction(id, { kind: "add" });
   await previews.handleInteraction(add);
+  expect(add.replyText).toContain("Not added.");
+  expect(add.replyText).not.toContain("Not added. Run");
   expect(add.replyText).not.toContain("Run `/search` again");
 });
 
