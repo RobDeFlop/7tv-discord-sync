@@ -315,7 +315,7 @@ test.each([
   expect(cropped.id).not.toBe(full.id);
   expect((await interact(full.id, { kind: "submit", name: "Stale" })).text).toContain("no longer active");
   expect(cropped.nudges).toEqual(wide ? ["nudge-left", "nudge-right"] : ["nudge-up", "nudge-down"]);
-  const expectOffset = (preview: EmoteAddPreview, offset: number) => expect(preview.image.bytes).toEqual(Uint8Array.of(offset));
+  const expectOffset = (preview: EmoteAddPreview, offset: number) => expect(preview.image.bytes).toEqual(new TextEncoder().encode(String(offset)));
   expectOffset(cropped, 2);
   const direction = wide ? "nudge-right" : "nudge-up";
   const shifted = (await interact(cropped.id, { kind: direction })).preview;

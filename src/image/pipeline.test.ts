@@ -195,6 +195,54 @@ describe("ImagePipeline", () => {
     expect(data).toEqual(pixels.subarray(2 * width * 3, 5 * width * 3));
   });
 
+  // The artwork sits at (1, 3) on a transparent canvas, so the crop must add the trim offset to the window offset.
+  test.each([
+    { wide: true, animated: false, offset: 1 },
+    { wide: true, animated: false, offset: 3 },
+    { wide: false, animated: false, offset: 1 },
+    { wide: false, animated: false, offset: 3 },
+    { wide: true, animated: true, offset: 1 },
+    { wide: true, animated: true, offset: 3 },
+    { wide: false, animated: true, offset: 1 },
+    { wide: false, animated: true, offset: 3 },
+  ])("composes the trim and a mid-travel offset exactly (wide: $wide, animated: $animated, offset: $offset)", async ({ wide, animated, offset }) => {
+    const width = wide ? 12 : 9;
+    const height = wide ? 9 : 12;
+    const artWidth = wide ? 8 : 4;
+    const artHeight = wide ? 4 : 8;
+    const frames = animated ? 2 : 1;
+    const pixels = Buffer.alloc(width * height * frames * 4);
+    for (let frame = 0; frame < frames; frame++) {
+      for (let y = 0; y < artHeight; y++) {
+        for (let x = 0; x < artWidth; x++) {
+          const longAxis = wide ? x : y;
+          // Moving frames each show part of the artwork; together they define one shared region.
+          if (animated && (frame === 0 ? longAxis > 4 : longAxis < 3)) continue;
+          const at = ((frame * height + y + 3) * width + x + 1) * 4;
+          pixels[at + (animated ? frame : longAxis < 2 ? 2 : longAxis < 6 ? 0 : 1)] = 255;
+          pixels[at + 3] = 255;
+        }
+      }
+    }
+    const source = sharp(pixels, { raw: { width, height: height * frames, channels: 4, pageHeight: height } });
+    const input = await (animated ? source.webp({ lossless: true, delay: [50, 80] }) : source.png()).toBuffer();
+
+    const result = await new ImagePipeline().prepare(input, animated, { offset });
+    if (!result.ok) throw new Error("Expected a cropped upload image");
+    const { data, info } = await sharp(result.image.bytes, { animated: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    expect(info).toMatchObject({ width: 4, height: 4 * frames });
+    const expected = Buffer.alloc(4 * 4 * frames * 4);
+    for (let frame = 0; frame < frames; frame++) {
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          const from = ((frame * height + 3 + y + (wide ? 0 : offset)) * width + 1 + x + (wide ? offset : 0)) * 4;
+          pixels.copy(expected, ((frame * 4 + y) * 4 + x) * 4, from, from + 4);
+        }
+      }
+    }
+    expect(data).toEqual(expected);
+  });
+
   test("a rectangular canvas with square artwork does not offer a crop window", async () => {
     const width = 8;
     const height = 6;

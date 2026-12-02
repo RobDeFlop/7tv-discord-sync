@@ -24,6 +24,8 @@ describe("SquareCropWindow.over", () => {
     { framing: { offset: -100 }, offset: 0 },
     { framing: { offset: 100 }, offset: 4 },
     { framing: { offset: Number.NaN }, offset: 2 },
+    { framing: { offset: Number.POSITIVE_INFINITY }, offset: 2 },
+    { framing: { offset: Number.NEGATIVE_INFINITY }, offset: 2 },
   ] as const)("framing $framing gives offset $offset", ({ framing, offset, ...size }) => {
     const { width, height } = { width: 8, height: 4, ...size };
     expect(SquareCropWindow.over(width, height, framing)?.offset).toBe(offset);
@@ -34,6 +36,14 @@ describe("SquareCropWindow", () => {
   test("clamps the offset into the travel", () => {
     expect(new SquareCropWindow("horizontal", 4, -1).offset).toBe(0);
     expect(new SquareCropWindow("horizontal", 4, 9).offset).toBe(4);
+  });
+
+  test.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])("centres a window given the non-finite offset %p", (offset) => {
+    expect(new SquareCropWindow("horizontal", 4, offset).offset).toBe(2);
+  });
+
+  test.each([0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY])("rejects the travel %p", (maxOffset) => {
+    expect(() => new SquareCropWindow("horizontal", maxOffset, 0)).toThrow("positive integer");
   });
 
   test("the framing to save is the clamped offset", () => {
@@ -52,15 +62,14 @@ describe("SquareCropWindow", () => {
   });
 
   test.each([
-    { maxOffset: 4, step: 1 },
-    { maxOffset: 5, step: 2 },
-    { maxOffset: 3, step: 1 },
-    { maxOffset: 16, step: 4 },
-  ])("a nudge moves ceil(travel / 4): $maxOffset by $step", ({ maxOffset, step }) => {
-    const middle = Math.floor(maxOffset / 2);
-    const window = new SquareCropWindow("horizontal", maxOffset, middle);
-    expect(window.nudge("right")?.offset).toBe(Math.min(maxOffset, middle + step));
-    expect(window.nudge("left")?.offset).toBe(Math.max(0, middle - step));
+    { maxOffset: 4, offset: 2, right: 3, left: 1 },
+    { maxOffset: 5, offset: 2, right: 4, left: 0 },
+    { maxOffset: 3, offset: 1, right: 2, left: 0 },
+    { maxOffset: 16, offset: 8, right: 12, left: 4 },
+  ])("a nudge moves ceil(travel / 4): travel $maxOffset from $offset", ({ maxOffset, offset, right, left }) => {
+    const window = new SquareCropWindow("horizontal", maxOffset, offset);
+    expect(window.nudge("right")?.offset).toBe(right);
+    expect(window.nudge("left")?.offset).toBe(left);
   });
 
   test("a nudge stops at the edge instead of overshooting", () => {
