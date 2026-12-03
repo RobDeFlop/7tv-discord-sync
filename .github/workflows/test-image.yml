@@ -51,6 +51,7 @@ jobs:
           for version in "${versions[@]}"; do
             docker build --platform linux/amd64 --provenance=false --build-arg "BOT_VERSION=$version" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$IMAGE:$version" .
+            docker run --rm --entrypoint cat "$IMAGE:$version" LICENSE | cmp LICENSE -
             bash scripts/test-install-bundle.sh "$version"
           done
           docker tag "$IMAGE:$VERSION" bot:test

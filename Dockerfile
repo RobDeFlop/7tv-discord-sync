@@ -3,6 +3,7 @@ WORKDIR /app
 
 COPY package.json bun.lock ./
 RUN --mount=type=cache,target=/root/.bun/install/cache bun install --production --frozen-lockfile
+COPY LICENSE ./
 COPY src ./src
 
 COPY install/ /install/

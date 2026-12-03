@@ -1,5 +1,6 @@
-# Include only runtime sources, migration assets, locked manifests and the operator bundle.
+# Include only runtime sources, migration assets, locked manifests, license and operator bundle.
 **
+!LICENSE
 !package.json
 !bun.lock
 !src/**/*.ts
