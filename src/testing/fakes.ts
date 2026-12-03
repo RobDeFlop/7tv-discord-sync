@@ -313,6 +313,13 @@ export class FakeSevenTv extends SevenTvPort {
     this.artworkSizes.set(id, { width, height });
   }
 
+  private readonly sharedImageBytes = new Map<SevenTvEmoteId, Uint8Array>();
+
+  /** Make every download of this emote return these very bytes, not a copy, so a test can mutate what the port handed out. */
+  public shareImageBytes(id: SevenTvEmoteId, bytes: Uint8Array): void {
+    this.sharedImageBytes.set(id, bytes);
+  }
+
   public async downloadImage(id: SevenTvEmoteId, framing: EmoteFraming = "full-frame"): Promise<ImageResult> {
     this.downloads.set(id, this.downloadCount(id) + 1);
     const emote = this.emotes.get(id);
@@ -323,7 +330,7 @@ export class FakeSevenTv extends SevenTvPort {
     if (size > DiscordPort.EMOJI_MAX_BYTES) {
       return { ok: false, reason: "too-large", previewImage: { bytes: new Uint8Array(1024), animated: false }, cropWindow };
     }
-    const bytes = cropWindow && framing !== "full-frame" ? new TextEncoder().encode(String(cropWindow.offset)) : new Uint8Array(size);
+    const bytes = cropWindow && framing !== "full-frame" ? new TextEncoder().encode(String(cropWindow.offset)) : this.sharedImageBytes.get(id) ?? new Uint8Array(size);
     return { ok: true, image: { bytes, animated: emote.animated }, cropWindow };
   }
 

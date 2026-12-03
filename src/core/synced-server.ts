@@ -1,4 +1,5 @@
 import {
+  EmoteNamer,
   ManagedEmote,
   ServerQuotas,
   type Change,
@@ -17,6 +18,13 @@ import type { SyncReport } from "./sync-report.ts";
 
 /** What a Managed Emote stands for: the 7TV emote, why it holds a Slot, and which quota it uses. */
 type ManagedIdentity = Pick<ManagedEmote, "sevenTvEmoteId" | "tier" | "quota">;
+
+/** The emoji that takes a Managed Emote's place: its final name, image and what it stands for. */
+export interface ManagedReplacement {
+  readonly name: string;
+  readonly image: EmojiImage;
+  readonly identity: ManagedIdentity;
+}
 
 /**
  * How `replaceManaged` ended. A replacement that fails before the original is gone keeps the
@@ -88,7 +96,7 @@ export class SyncedServer {
     return this.emojis.filter((e) => ServerQuotas.quotaOf(e.animated) === quota);
   }
 
-  /** How full `quota` is against its limit: the one place the used-versus-limit question is answered. */
+  /** How full `quota` is against its limit: the emoji count against the limit at the Server's boost level. */
   public async usage(quota: Quota): Promise<QuotaUsage> {
     return new QuotaUsage(this.emojisIn(quota).length, (await this.quotas()).limit());
   }
@@ -108,21 +116,13 @@ export class SyncedServer {
   }
 
   /**
-   * Replace a Managed Emote's image under `name`. The replacement is uploaded under `stagingName`
-   * first (`identity` is what it then stands for), so the original stays intact until the upload has succeeded; the original is then
-   * deleted and the replacement renamed to `name`. The Discord write, ServerState entry, problem
-   * ledger and report always go together, and the report only ever names emojis that exist.
-   * Never retries a failed delete of the original. Upload and rename failures are not domain
-   * outcomes: an upload failure throws with the original untouched, a rename failure is returned.
+   * Swap a Managed Emote's image: upload the replacement under `stagingName` first so a failed upload leaves the
+   * original intact, then delete the original and rename the replacement to `replacement.name`.
+   * An upload failure throws; every later failure is returned, and the report names the emoji as it exists on Discord.
    */
-  public async replaceManaged(
-    original: ManagedEmote,
-    image: EmojiImage,
-    identity: ManagedIdentity,
-    name: string,
-    stagingName: string,
-    report: SyncReport,
-  ): Promise<ReplaceOutcome> {
+  public async replaceManaged(original: ManagedEmote, replacement: ManagedReplacement, report: SyncReport): Promise<ReplaceOutcome> {
+    const { name, image, identity } = replacement;
+    const stagingName = EmoteNamer.unique("crop_preview", this.emojiNames()).name;
     const staged = await this.upload(stagingName, image);
     try {
       await this.removeManaged(original, report, "replaced");
@@ -135,14 +135,16 @@ export class SyncedServer {
       }
       return { kind: "kept-original", cause };
     }
-    this.record(staged, stagingName, identity, report);
+    let emoji = staged;
+    let renameFailure: unknown;
     try {
       await this.renameEmoji(staged, name);
-    } catch (renameFailure) {
-      return { kind: "replaced", emoji: staged, renameFailure };
+      emoji = { ...staged, name };
+    } catch (failure) {
+      renameFailure = failure;
     }
-    report.change({ type: "renamed", from: stagingName, to: name });
-    return { kind: "replaced", emoji: { ...staged, name } };
+    this.record(emoji, emoji.name, identity, report);
+    return { kind: "replaced", emoji, renameFailure };
   }
 
   /**

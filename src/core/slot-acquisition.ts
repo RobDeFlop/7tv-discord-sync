@@ -14,7 +14,7 @@ import {
   type SevenTvEmote,
   type SevenTvEmoteId,
 } from "../domain/index.ts";
-import { RateLimitError, type ImageResult, type SevenTvPort } from "../ports/index.ts";
+import { DiscordPort, RateLimitError, type ImageResult, type SevenTvPort } from "../ports/index.ts";
 import type { SyncReport } from "./sync-report.ts";
 import type { SyncedServer } from "./synced-server.ts";
 
@@ -135,7 +135,7 @@ export class SlotAcquisition {
 
   public static imageFailure(emote: SevenTvEmote, reason: ImageFailureReason): Problem {
     return reason === "too-large"
-      ? { kind: "too-large", sevenTvEmoteId: emote.id, message: `${emote.name} is still over 256 KB after conversion and was skipped.` }
+      ? { kind: "too-large", sevenTvEmoteId: emote.id, message: `${emote.name} is still over ${DiscordPort.EMOJI_MAX_BYTES / 1024} KB after conversion and was skipped.` }
       : {
         kind: "skipped", sevenTvEmoteId: emote.id,
         message: `${emote.name} could not be downloaded from 7TV.`,

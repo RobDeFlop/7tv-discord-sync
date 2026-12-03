@@ -4,7 +4,7 @@ export type CropNudge = "left" | "right" | "up" | "down";
 
 /**
  * Where a square window sits on the longer axis of the visible artwork. The offset is measured in
- * source pixels and is always inside the travel; this class is the only place that clamps it.
+ * source pixels and always stays inside the travel, so callers never see an out-of-range window.
  */
 export class SquareCropWindow {
   /** Each nudge moves a quarter of the travel, rounded up, so the edges are reachable in four steps. */
@@ -14,7 +14,7 @@ export class SquareCropWindow {
 
   /**
    * `maxOffset` must be a positive integer (a square has no window); anything else throws.
-   * A non-finite offset centres the window and an out-of-range one is clamped into the travel.
+   * A non-finite offset centers the window and an out-of-range one is clamped into the travel.
    */
   public constructor(
     public readonly axis: "horizontal" | "vertical",
