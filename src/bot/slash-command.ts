@@ -12,6 +12,14 @@ export interface SlashOption {
   choices?: ReadonlyArray<string>;
 }
 
+/** A slash option that is missing or invalid. It is Discord input, not a domain rule, so it carries a plain message for the admin. */
+export class SlashOptionError extends Error {
+  public constructor(message: string) {
+    super(message);
+    this.name = "SlashOptionError";
+  }
+}
+
 /**
  * A slash command. The base class makes sure only administrators in a Server run it and that
  * every answer is ephemeral; subclasses translate the request into a core call.
@@ -33,13 +41,18 @@ export abstract class SlashCommand {
       const reply = await this.run(server, request);
       if (reply !== undefined) await request.reply(reply);
     } catch (err) {
+      if (err instanceof SlashOptionError) {
+        // Discord enforces required options and choices, so this points to stale command registration or a wrong option name.
+        Logger.write(LogLevel.warn, `slash_option_rejected command=${Logger.field(this.path)} server=${Logger.field(server)} reason=${Logger.field(err.message)}`);
+        return request.reply({ kind: "embed", embed: FeedbackRouter.refusal(err.message) });
+      }
       if (err instanceof DomainError) return request.reply({ kind: "embed", embed: FeedbackRouter.card([err.toFeedback()]) });
       Logger.write(LogLevel.error, `slash_command_failed operation=run_command command=${Logger.field(this.path)} server=${Logger.field(server)} ${Logger.failure(err)}`);
       await request.reply({ kind: "embed", embed: FeedbackRouter.refusal("Something went wrong. Try again in a moment.") });
     }
   }
 
-  /** Do the work and return the ephemeral reply. */
+  /** Do the work and return the ephemeral reply. Check options first and throw `SlashOptionError` before any reply or sync is queued. */
   protected abstract run(server: ServerId, request: SlashRequest): Promise<SlashReply | void>;
 
   protected async apply(server: ServerId, command: Command): Promise<SlashReply> {
@@ -48,7 +61,7 @@ export abstract class SlashCommand {
 
   protected requiredString(request: SlashRequest, name: string): string {
     const value = request.stringOption(name);
-    if (value === null) throw new Error(`Missing option ${name}`);
+    if (value === null) throw new SlashOptionError(`Add the \`${name}\` option and run the command again.`);
     return value;
   }
 }

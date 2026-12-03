@@ -37,8 +37,8 @@ Start at the [container package page](https://github.com/users/RobDeFlop/package
 Once the bot is running and invited, set it up in Discord:
 
 1. `/config log-channel #bot-log`: where messages from automatic syncs are posted.
-2. `/set link https://7tv.app/users/<id>`: mirror that user's active emote set.
-3. `/trending on`: optionally fill the remaining free slots with trending emotes.
+2. `/source link https://7tv.app/users/<id>`: mirror that user's active emote set.
+3. `/config trending on`: optionally fill the remaining free slots with trending emotes.
 4. `/status`: check slot usage and any problems.
 
 To run from source instead, see [Install from source](#install-from-source).
@@ -51,19 +51,19 @@ All commands are for administrators only, and only you see the replies.
 
 | Command | What it does |
 | --- | --- |
-| `/search <name>` | Preview the highest-ranked exact name match in the public 7TV catalog, then confirm to import |
 | `/emote add <link>` | Preview a 7TV emote, then add it as a Requested Emote |
 | `/emote remove <name>` | Remove an emoji the bot created |
-| `/set link <7tv user link>` | Mirror that user's active emote set (Source Set) |
-| `/set unlink <delete\|keep>` | Stop mirroring; delete the emotes or keep them as Reserved Slots |
-| `/trending <on\|off> [period]` | Fill free slots with trending emotes (day, week, month, all-time; default week) |
+| `/emote search <name>` | Preview the highest-ranked exact name match in the public 7TV catalog, then confirm to import |
+| `/source link <link>` | Mirror a 7TV user's active emote set (Source Set) |
+| `/source unlink <delete\|keep>` | Stop mirroring; delete the emotes or keep them as Reserved Slots |
+| `/config log-channel <channel>` | Where automatic sync messages are posted |
+| `/config trending <on\|off> [period]` | Fill free slots with trending emotes (day, week, month, all-time). The period is week until you set another, and your choice is kept |
 | `/sync` | Queue a sync and get the result in the same private reply |
 | `/status` | Slot usage, settings, problems, pending Discord writes and the latest sync summary |
-| `/config log-channel <channel>` | Where automatic sync messages are posted |
 
 ### Adding single emotes
 
-The private `/emote add` and `/search` previews show the full frame by default. For a rectangular emote, use **Crop to square** to preview a centered crop without stretching, then **Nudge left** / **Nudge right** for wide artwork or **Nudge up** / **Nudge down** for tall artwork. Each click moves the square within the artwork; wait for the updated preview before clicking again. Use **Keep full frame** to undo the crop and its position. Animated crops stay animated. Changing the preview does not save anything or replace an existing emoji.
+The private `/emote add` and `/emote search` previews show the full frame by default. For a rectangular emote, use **Crop to square** to preview a centered crop without stretching, then **Nudge left** / **Nudge right** for wide artwork or **Nudge up** / **Nudge down** for tall artwork. Each click moves the square within the artwork; wait for the updated preview before clicking again. Use **Keep full frame** to undo the crop and its position. Animated crops stay animated. Changing the preview does not save anything or replace an existing emoji.
 
 For a Managed Emote that is already on this Server, **Replace <name>** saves the previewed crop as a Requested Emote with a new Discord emoji ID. With a free slot, the bot uploads the crop before deleting the original. At quota, **Delete and replace <name>** backs up the original image, then deletes the old emoji to free its slot. If the upload fails, the bot tries to restore the backup; restoration can fail and cannot recover the old ID. Cancelling leaves the original untouched.
 
@@ -71,7 +71,7 @@ While the crop updates, the previous image stays visible with “Updating crop p
 
 Choose **Add** to upload the image shown with the displayed name, **Choose name** to upload it with a custom name, or **Cancel** to leave without adding anything. A saved crop and its position apply only to the Requested Emote on this Server. If an existing sync rule later recreates that emote, it uses the saved crop; saving a crop does not itself make sync restore deleted emojis.
 
-Names must be 2–32 characters and use only letters (A–Z), numbers, and underscores. The suggested name may already include a numeric suffix. If your custom name is taken, or the displayed name becomes taken before confirmation, the bot rejects it rather than adding a suffix. If the preview expires, repeat `/emote add` or `/search`.
+Names must be 2–32 characters and use only letters (A–Z), numbers, and underscores. The suggested name may already include a numeric suffix. If your custom name is taken, or the displayed name becomes taken before confirmation, the bot rejects it rather than adding a suffix. If the preview expires, repeat `/emote add` or `/emote search`.
 
 Private previews prepared from the 7TV source and new uploads, including automatic imports, trim fully transparent outer rows and columns. For an animation, the full frame includes all artwork visible in any frame; the square crop uses one fixed rectangle within those bounds. Automatic imports do not replace existing emojis. If the bot cannot prepare the 7TV image, it may show the existing Discord image as-is.
 
@@ -82,7 +82,7 @@ When the image shown cannot fit Discord's 256 KB emoji limit, the preview disabl
 Discord limits static and animated emojis separately (50, 100, 150 or 250 each, depending on boost level). When slots run out, they go in this order:
 
 1. Emojis you uploaded yourself (never changed by the bot)
-2. Emotes added with `/emote add` or `/search`
+2. Emotes added with `/emote add` or `/emote search`
 3. The mirrored 7TV set
 4. Trending emotes
 
@@ -92,7 +92,7 @@ An emote higher in the list pushes out one lower in the list. Animated emotes ar
 
 Results arrive as colour-coded cards: green when everything worked, amber for warnings or a rate-limit pause, red when something failed. Added, removed, renamed and kept emojis are listed separately. Where the bot lacks **Embed Links**, the same card is sent as plain text.
 
-`/sync`, `/set link`, and `/trending` acknowledge immediately in a private reply. The bot edits that same reply with the result, including any pause and resumption due to Discord rate limits. If Discord's roughly 15-minute edit window passes or the edit fails, the bot posts the result to the configured log channel. `/status` shows the latest sync summary since startup and any saved problems, even without a log channel. Automatic syncs that have nothing to report do not replace that summary.
+`/sync`, `/source link`, and `/config trending` acknowledge immediately in a private reply. The bot edits that same reply with the result, including any pause and resumption due to Discord rate limits. If Discord's roughly 15-minute edit window passes or the edit fails, the bot posts the result to the configured log channel. `/status` shows the latest sync summary since startup and any saved problems, even without a log channel. Automatic syncs that have nothing to report do not replace that summary.
 
 ### Automatic syncs
 

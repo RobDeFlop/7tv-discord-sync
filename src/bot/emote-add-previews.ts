@@ -172,6 +172,6 @@ export class EmoteAddPreviews {
   }
 
   private static inactive(): APIEmbed {
-    return FeedbackRouter.refusal("This emote preview is no longer active. Run `/emote add` again or repeat `/search` to start over.");
+    return FeedbackRouter.refusal("This emote preview is no longer active. Run `/emote add` again or repeat `/emote search` to start over.");
   }
 }

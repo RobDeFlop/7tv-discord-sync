@@ -42,7 +42,7 @@ function setup(croppable?: true) {
   const emote = { id: "emote", name: "Original Name", animated: false };
   const previewImage = { bytes: new Uint8Array([1, 2, 3]), animated: false };
   const prepared: UploadProposal = { kind: "upload", emote, previewImage, defaultName: "Original_Name", framing: "full-frame", approvedDisplacement: null, defaultNameWasSuffixed: false, slotNotice: "Slot notice", cropWindow: croppable ? new SquareCropWindow("horizontal", 4, 2) : undefined };
-  const reply = previewOf(previews.open("server", "admin", "search", prepared), "Expected an actionable preview");
+  const reply = previewOf(previews.open("server", "admin", "emote search", prepared), "Expected an actionable preview");
   if (reply.id === undefined) throw new Error("Expected an actionable preview");
   return { addEmote, previews, prepareEmoteCrop, prepared, reply, id: reply.id };
 }
@@ -62,15 +62,15 @@ test("renders the preview, opens the form, and owns the confirmation failure wor
   await previews.handleInteraction(submit);
   expect(submit.defer).toHaveBeenCalledTimes(1);
   expect(addEmote).toHaveBeenCalledWith("server", prepared, "Valid");
-  expect(submit.replyText).toContain("Try another. Run `/search` again and choose another name.");
+  expect(submit.replyText).toContain("Try another. Run `/emote search` again and choose another name.");
 });
 
 test.each([
-  ["emote-name-taken", "Run `/search` again and choose another name."],
-  ["emote-name-changed", "Run `/search` again to review the name."],
-  ["emote-promotion-unavailable", "Run `/search` again to start over."],
-  ["emote-crop-unavailable", "Run `/search` again to start over."],
-  ["emote-slot-changed", "Run `/search` again to review the slot."],
+  ["emote-name-taken", "Run `/emote search` again and choose another name."],
+  ["emote-name-changed", "Run `/emote search` again to review the name."],
+  ["emote-promotion-unavailable", "Run `/emote search` again to start over."],
+  ["emote-crop-unavailable", "Run `/emote search` again to start over."],
+  ["emote-slot-changed", "Run `/emote search` again to review the slot."],
 ] as const)("a failed confirmation for %s tells the admin how to retry", async (reason, retry) => {
   const { addEmote, previews, id } = setup();
   addEmote.mockResolvedValueOnce({ changes: [], feedback: [{ level: "error", text: "Not added.", reason }] });
@@ -86,7 +86,7 @@ test("feedback without a retry reason is shown as the core wrote it", async () =
   await previews.handleInteraction(add);
   expect(add.replyText).toContain("Not added.");
   expect(add.replyText).not.toContain("Not added. Run");
-  expect(add.replyText).not.toContain("Run `/search` again");
+  expect(add.replyText).not.toContain("Run `/emote search` again");
 });
 
 test("only the initiating admin in the same Server can use a preview", async () => {

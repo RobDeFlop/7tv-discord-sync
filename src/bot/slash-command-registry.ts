@@ -7,15 +7,15 @@ import {
 } from "discord.js";
 import type { SyncCore } from "../core/index.ts";
 import { ConfigLogChannelSlashCommand } from "./commands/config-log-channel-slash-command.ts";
+import { ConfigTrendingSlashCommand } from "./commands/config-trending-slash-command.ts";
 import { EmoteAddSlashCommand } from "./commands/emote-add-slash-command.ts";
 import { EmoteRemoveSlashCommand } from "./commands/emote-remove-slash-command.ts";
-import { SearchSlashCommand } from "./commands/search-slash-command.ts";
+import { EmoteSearchSlashCommand } from "./commands/emote-search-slash-command.ts";
 import { EmoteAddPreviews } from "./emote-add-previews.ts";
-import { SetLinkSlashCommand } from "./commands/set-link-slash-command.ts";
-import { SetUnlinkSlashCommand } from "./commands/set-unlink-slash-command.ts";
+import { SourceLinkSlashCommand } from "./commands/source-link-slash-command.ts";
+import { SourceUnlinkSlashCommand } from "./commands/source-unlink-slash-command.ts";
 import { StatusSlashCommand } from "./commands/status-slash-command.ts";
 import { SyncSlashCommand } from "./commands/sync-slash-command.ts";
-import { TrendingSlashCommand } from "./commands/trending-slash-command.ts";
 import type { EmoteAddInteraction } from "./emote-add-interaction.ts";
 import { FeedbackRouter, type LogChannel } from "./feedback-router.ts";
 import type { SlashCommand, SlashOption } from "./slash-command.ts";
@@ -30,11 +30,11 @@ export class SlashCommandRegistry {
     this.previews = new EmoteAddPreviews(core);
     const all: SlashCommand[] = [
       new EmoteAddSlashCommand(core, this.previews),
-      new SearchSlashCommand(core, this.previews),
+      new EmoteSearchSlashCommand(core, this.previews),
       new EmoteRemoveSlashCommand(core),
-      new SetLinkSlashCommand(core, feedback),
-      new SetUnlinkSlashCommand(core),
-      new TrendingSlashCommand(core, feedback),
+      new SourceLinkSlashCommand(core, feedback),
+      new SourceUnlinkSlashCommand(core),
+      new ConfigTrendingSlashCommand(core, feedback),
       new SyncSlashCommand(core, feedback),
       new StatusSlashCommand(core, logChannel),
       new ConfigLogChannelSlashCommand(core),

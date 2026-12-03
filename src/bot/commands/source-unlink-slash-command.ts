@@ -1,12 +1,11 @@
 import { UnlinkSourceSetCommand } from "../../core/index.ts";
 import type { ServerId } from "../../domain/index.ts";
-import { FeedbackRouter } from "../feedback-router.ts";
-import { SlashCommand, type SlashOption } from "../slash-command.ts";
+import { SlashCommand, SlashOptionError, type SlashOption } from "../slash-command.ts";
 import type { SlashReply, SlashRequest } from "../slash-request.ts";
 
-/** /set unlink <delete|keep> */
-export class SetUnlinkSlashCommand extends SlashCommand {
-  public readonly path = "set unlink";
+/** /source unlink <delete|keep> */
+export class SourceUnlinkSlashCommand extends SlashCommand {
+  public readonly path = "source unlink";
   public readonly description = "Stop mirroring the linked 7TV user";
   public override readonly options: ReadonlyArray<SlashOption> = [
     {
@@ -20,7 +19,7 @@ export class SetUnlinkSlashCommand extends SlashCommand {
 
   protected async run(server: ServerId, request: SlashRequest): Promise<SlashReply> {
     const emotes = request.option("emotes");
-    if (emotes !== "delete" && emotes !== "keep") return { kind: "embed", embed: FeedbackRouter.refusal("Choose whether to delete or keep the Source Set's emotes.") };
+    if (emotes !== "delete" && emotes !== "keep") throw new SlashOptionError("Choose whether to delete or keep the Source Set's emotes.");
     return this.apply(server, new UnlinkSourceSetCommand(emotes === "keep"));
   }
 }

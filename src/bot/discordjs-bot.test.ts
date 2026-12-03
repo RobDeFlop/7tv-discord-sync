@@ -113,7 +113,7 @@ test("DiscordJsSlashRequest sends the queue confirmation as an ephemeral deferre
   expect(interaction.followUp).not.toHaveBeenCalled();
 });
 
-test("/search defers privately and renders the matched catalog emote with confirmation controls", async () => {
+test("/emote search defers privately and renders the matched catalog emote with confirmation controls", async () => {
   const discord = new FakeDiscord();
   discord.addServer("server");
   const sevenTv = new FakeSevenTv();
@@ -123,8 +123,8 @@ test("/search defers privately and renders the matched catalog emote with confir
   const log = DiscordBot.logChannel({} as Client);
   const registry = new SlashCommandRegistry(core, new FeedbackRouter(core, log), log);
   const interaction = {
-    commandName: "search",
-    options: { getSubcommand: () => null, get: () => ({ value: "kappa" }) },
+    commandName: "emote",
+    options: { getSubcommand: () => "search", get: () => ({ value: "kappa" }) },
     guildId: "server",
     user: { id: "admin" },
     memberPermissions: new PermissionsBitField(PermissionFlagsBits.Administrator),
