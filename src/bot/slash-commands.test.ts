@@ -205,17 +205,17 @@ describe("access", () => {
   });
 });
 
-describe("/search", () => {
+describe("/emote search", () => {
   test("only the initiating admin can confirm the catalog preview", async () => {
     const { discord, sevenTv, store, run, registry, interact } = setup();
     sevenTv.addEmote({ id: "outside-set", name: "Kappa", animated: false });
     const lookup = spyOn(sevenTv, "findEmoteByExactName");
-    const denied = new FakeRequest("search", { name: "kappa" }, S, false);
+    const denied = new FakeRequest("emote search", { name: "kappa" }, S, false);
     await registry.handle(denied);
     expect(denied.text).toContain("Administrator");
     expect(lookup).not.toHaveBeenCalled();
 
-    const request = await run("search", { name: "kappa" });
+    const request = await run("emote search", { name: "kappa" });
     expect(request.deferred).toBe(true);
     expect(request.replies).toHaveLength(1);
     expect(request.preview).toMatchObject({ originalName: "Kappa", emoteUrl: "https://7tv.app/emotes/outside-set" });
@@ -233,11 +233,11 @@ describe("/search", () => {
 
   test("no match and failed lookups give distinct text replies without previews", async () => {
     const { sevenTv, run } = setup();
-    const missing = await run("search", { name: "Po" });
+    const missing = await run("emote search", { name: "Po" });
     expect(missing.preview).toBeUndefined();
     expect(missing.embed.description).toContain("No exact emote name matched");
     spyOn(sevenTv, "findEmoteByExactName").mockRejectedValueOnce(new Error("offline"));
-    const failure = await run("search", { name: "Pog" });
+    const failure = await run("emote search", { name: "Pog" });
     expect(failure.preview).toBeUndefined();
     expect(failure.embed.description).toContain("Could not search 7TV");
   });
@@ -299,7 +299,7 @@ test.each([
   sevenTv.addEmote({ id: "e1", name: "Pog", animated });
   sevenTv.setArtworkSize("e1", wide ? 8 : 4, wide ? 4 : 8);
 
-  const first = animated ? await run("search", { name: "Pog" }) : await run("emote add", { link: EMOTE_LINK });
+  const first = animated ? await run("emote search", { name: "Pog" }) : await run("emote add", { link: EMOTE_LINK });
   const full = first.preview;
   if (!full?.id) throw new Error("Expected a full-frame preview");
   expect(full.framingToggle).toBe("square-crop");
@@ -394,11 +394,11 @@ describe("commands translate to core calls", () => {
     expect(req.text).toContain("Removed Pog");
   });
 
-  test("/set link mirrors the Source Set, /set unlink deletes or keeps its emotes", async () => {
+  test("/source link mirrors the Source Set, /source unlink deletes or keeps its emotes", async () => {
     const { discord, run, events, log } = setup();
     await run("config log-channel", { channel: "log" });
-    const invalid = await run("set link", { link: "nope" });
-    const link = await run("set link", { link: "https://7tv.app/users/u1" });
+    const invalid = await run("source link", { link: "nope" });
+    const link = await run("source link", { link: "https://7tv.app/users/u1" });
     expect(link.embed.title).toBe("⏳ Sync queued");
     await events.idle();
     expect(invalid.edits.at(-1)).toContain("not a valid 7TV");
@@ -406,35 +406,63 @@ describe("commands translate to core calls", () => {
     expect(link.editEmbeds.at(-1)?.fields).toEqual([{ name: "➕ Added (1)", value: "`Pog`", inline: true }]);
     expect(log.sent).toEqual([]);
     expect(discord.emojis(S).map((e) => e.name)).toEqual(["Pog"]);
-    await run("set unlink", { emotes: "delete" });
+    await run("source unlink", { emotes: "delete" });
     expect(discord.emojis(S)).toEqual([]);
   });
 
-  test("/set unlink keep leaves the emotes as Reserved Slots", async () => {
+  test("/source unlink keep leaves the emotes as Reserved Slots", async () => {
     const { discord, run, events } = setup();
-    await run("set link", { link: "https://7tv.app/users/u1" });
+    await run("source link", { link: "https://7tv.app/users/u1" });
     await events.idle();
-    await run("set unlink", { emotes: "keep" });
+    await run("source unlink", { emotes: "keep" });
     expect(discord.emojis(S).map((e) => e.name)).toEqual(["Pog"]);
   });
 
-  test.each(["year", true])("/trending rejects invalid period %p before mutating settings", async (period) => {
+  test.each([
+    [{ state: "on", period: "year" }, "Invalid Trending Fill period"],
+    [{ state: "on", period: true }, "Invalid Trending Fill period"],
+    [{ state: "maybe" }, "Choose on or off"],
+    [{}, "Choose on or off"],
+  ])("/config trending refuses invalid options %p without queueing a sync", async (options, message) => {
     const { run, events, store, sevenTv } = setup();
     const lookups = spyOn(sevenTv, "getTrending");
-    const reply = await run("trending", { state: "on", period });
+    const reply = await run("config trending", options);
     await events.idle();
-    expect(reply.edits.at(-1)).toContain("Invalid Trending Fill period");
+    expect(reply.replies).toHaveLength(1);
+    expect(reply.embed.title).not.toContain("Sync queued");
+    expect(reply.text).toContain(message);
+    expect(reply.edits).toEqual([]);
     expect(await store.listServers()).toEqual([]);
     expect(lookups).not.toHaveBeenCalled();
   });
 
-  test("/trending on|off applies the validated period and edits the original reply", async () => {
+  test("a missing required option gets a refusal, not a generic failure", async () => {
+    const { run, events } = setup();
+    const logged = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const [path, option] of [["emote add", "link"], ["emote search", "name"], ["emote remove", "name"], ["source link", "link"], ["config log-channel", "channel"]] as const) {
+        const reply = await run(path);
+        expect(reply.text).toContain(`Add the \`${option}\` option and run the command again.`);
+        expect(reply.text).not.toContain("went wrong");
+        expect(String(logged.mock.lastCall)).toContain("slash_option_rejected");
+        expect(String(logged.mock.lastCall)).toContain(`command=${path.replace(" ", "_")}`);
+      }
+      const unlink = await run("source unlink");
+      expect(unlink.text).toContain("delete or keep");
+      expect(logged).toHaveBeenCalledTimes(6);
+    } finally {
+      logged.mockRestore();
+    }
+    await events.idle();
+  });
+
+  test("/config trending on|off applies the validated period and edits the original reply", async () => {
     const { core, run, events } = setup();
-    const enabled = await run("trending", { state: "on", period: "month" });
+    const enabled = await run("config trending", { state: "on", period: "month" });
     await events.idle();
     expect(enabled.edits.at(-1)).toContain("Trending Fill is on (month)");
     expect((await core.status(S)).trending.period).toBe("month");
-    const disabled = await run("trending", { state: "off" });
+    const disabled = await run("config trending", { state: "off" });
     await events.idle();
     expect(disabled.edits.at(-1)).toContain("Trending Fill is off");
   });
@@ -453,8 +481,8 @@ describe("commands translate to core calls", () => {
     const busy = core.linkSourceSet(S, "https://7tv.app/users/u1");
     await started.promise;
     const requests = Promise.all([
-      run("status"), run("sync"), run("set link", { link: "https://7tv.app/users/u1" }),
-      run("trending", { state: "on" }),
+      run("status"), run("sync"), run("source link", { link: "https://7tv.app/users/u1" }),
+      run("config trending", { state: "on" }),
     ]);
     try {
       discord.setQueueProgress(S, { pending: 1, retryingAt: null });
@@ -480,7 +508,7 @@ describe("commands translate to core calls", () => {
 
   test("/sync edits its private reply with warnings instead of posting publicly", async () => {
     const { sevenTv, run, events, log } = setup();
-    await run("set link", { link: "https://7tv.app/users/u1" });
+    await run("source link", { link: "https://7tv.app/users/u1" });
     await events.idle();
     sevenTv.addEmote({ id: "e2", name: "Big", animated: false });
     sevenTv.setImageSize("e2", 10 * 1024 * 1024);
@@ -585,14 +613,14 @@ describe("commands translate to core calls", () => {
     await run("config log-channel", { channel: "log" });
 
     const expired = Date.now() - 15 * 60_000;
-    await registry.handle(new FakeRequest("set link", { link: "postgres://user:private-token@host/db" }, S, true, expired));
+    await registry.handle(new FakeRequest("source link", { link: "postgres://user:private-token@host/db" }, S, true, expired));
     await events.idle();
     const invalid = JSON.stringify(log.sent);
     expect(invalid).toContain("not a valid 7TV user link");
     expect(invalid).not.toContain("private-token");
     expect(invalid).not.toContain("postgres://");
 
-    await registry.handle(new FakeRequest("set link", { link: "https://7tv.app/users/u1" }, S, true, expired));
+    await registry.handle(new FakeRequest("source link", { link: "https://7tv.app/users/u1" }, S, true, expired));
     await events.idle();
     const valid = JSON.stringify(log.sent);
     expect(valid).toContain("Linked streamer");
@@ -601,7 +629,7 @@ describe("commands translate to core calls", () => {
 
   test("without a log channel a /sync problem is recorded for /status but not posted", async () => {
     const { sevenTv, run, events, log } = setup();
-    await run("set link", { link: "https://7tv.app/users/u1" });
+    await run("source link", { link: "https://7tv.app/users/u1" });
     await events.idle();
     sevenTv.addEmote({ id: "e2", name: "Big", animated: false });
     sevenTv.disableDownload("e2");
@@ -656,8 +684,8 @@ describe("/status", () => {
     const { preview } = await run("emote add", { link: "https://7tv.app/emotes/requested" });
     if (preview?.id === undefined) throw new Error("Expected an importable emote preview");
     await interact(preview.id, { kind: "add" });
-    await run("trending", { state: "on", period: "month" });
-    await run("set link", { link: "https://7tv.app/users/u1" });
+    await run("config trending", { state: "on", period: "month" });
+    await run("source link", { link: "https://7tv.app/users/u1" });
     await events.idle();
     await run("config log-channel", { channel: "1234" });
     discord.setQueueProgress(S, { pending: 4, retryingAt: 2_000_000_030_500 });
@@ -679,7 +707,7 @@ describe("/status", () => {
   test("shows a rename notice without asking the admin to intervene", async () => {
     const { discord, run, events } = setup();
     discord.seedEmoji(S, { name: "Pog", animated: false });
-    await run("set link", { link: "https://7tv.app/users/u1" });
+    await run("source link", { link: "https://7tv.app/users/u1" });
     await events.idle();
     const { embed } = await run("status");
     expect(embed.title).toBe("✅ No action needed");
@@ -709,15 +737,18 @@ describe("/status", () => {
 });
 
 describe("registration", () => {
-  test("groups subcommands under /emote and /set, all admin-only", () => {
+  test("registers the five-root tree, all admin-only", () => {
     const { registry } = setup();
     const defs = registry.definitions();
-    expect(defs.map((d) => d.name).sort()).toEqual(["config", "emote", "search", "set", "status", "sync", "trending"]);
-    expect(defs.find((d) => d.name === "search")).toMatchObject({
-      dm_permission: false, options: [{ name: "name", required: true }],
-    });
+    const tree = defs.map((d) => [d.name, (d.options ?? []).map((o) => o.name)]);
+    expect(tree).toEqual([
+      ["emote", ["add", "search", "remove"]],
+      ["source", ["link", "unlink"]],
+      ["config", ["trending", "log-channel"]],
+      ["sync", []],
+      ["status", []],
+    ]);
     const emote = defs.find((d) => d.name === "emote")!;
-    expect(emote.options?.map((o) => o.name)).toEqual(["add", "remove"]);
     expect(emote.options?.find((o) => o.name === "add")).toMatchObject({
       options: [{ name: "link", required: true }],
     });

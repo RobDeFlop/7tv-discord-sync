@@ -41,4 +41,4 @@ Only the bot starts. To stop it, run `docker compose -f compose.external.yaml do
 
 Once the bot is online, run `/status` in Discord to check your Server. Global slash commands can take a few minutes to appear the first time.
 
-`/sync`, `/set link`, and `/trending` queue a sync and update their original private reply with the result. If that reply can no longer be edited, check the configured log channel or the latest sync summary in `/status`.
+`/sync`, `/source link`, and `/config trending` queue a sync and update their original private reply with the result. If that reply can no longer be edited, check the configured log channel or the latest sync summary in `/status`.

@@ -13,6 +13,7 @@ export abstract class BackgroundSyncCommand extends SlashCommand {
   }
 
   protected override async run(server: ServerId, request: SlashRequest): Promise<void> {
+    this.validate(request);
     await request.reply({ kind: "embed", embed: EmbedStyle.card({
       tone: "info", icon: "⏳", title: "Sync queued", description: "This private reply will be updated with the result.",
     }) });
@@ -25,6 +26,9 @@ export abstract class BackgroundSyncCommand extends SlashCommand {
       });
     });
   }
+
+  /** Throw `SlashOptionError` for a bad option; runs before the acknowledgement so a refusal queues no sync. */
+  protected validate(_request: SlashRequest): void {}
 
   protected abstract schedule(server: ServerId, request: SlashRequest, observer: SyncObserver): Promise<unknown>;
 }
