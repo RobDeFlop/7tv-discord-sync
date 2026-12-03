@@ -9,7 +9,8 @@ export type SevenTvUserId = string;
 export type SevenTvSetId = string;
 export type DiscordEmojiId = string;
 
-export type TrendingPeriod = "day" | "week" | "month" | "all-time";
+export const TRENDING_PERIODS = ["day", "week", "month", "all-time"] as const;
+export type TrendingPeriod = (typeof TRENDING_PERIODS)[number];
 
 export interface SevenTvEmote {
   id: SevenTvEmoteId;

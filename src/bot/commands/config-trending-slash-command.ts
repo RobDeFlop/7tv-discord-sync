@@ -1,12 +1,11 @@
 import { SetTrendingCommand, type SyncObserver } from "../../core/index.ts";
-import type { ServerId, TrendingPeriod } from "../../domain/index.ts";
+import { TRENDING_PERIODS, type ServerId, type TrendingPeriod } from "../../domain/index.ts";
 import { BackgroundSyncCommand } from "../background-sync-command.ts";
 import { SlashOptionError, type SlashOption } from "../slash-command.ts";
 import type { SlashRequest } from "../slash-request.ts";
 
 /** /config trending <on|off> [period] */
 export class ConfigTrendingSlashCommand extends BackgroundSyncCommand {
-  private static readonly PERIODS = ["day", "week", "month", "all-time"] as const satisfies readonly TrendingPeriod[];
   public readonly path = "config trending";
   public readonly description = "Fill free slots with trending 7TV emotes";
   public override readonly options: ReadonlyArray<SlashOption> = [
@@ -15,7 +14,7 @@ export class ConfigTrendingSlashCommand extends BackgroundSyncCommand {
       name: "period",
       description: "Trending period (week until you set another; leave empty to keep yours)",
       type: "string",
-      choices: ConfigTrendingSlashCommand.PERIODS,
+      choices: TRENDING_PERIODS,
     },
   ];
 
@@ -38,6 +37,6 @@ export class ConfigTrendingSlashCommand extends BackgroundSyncCommand {
   }
 
   private static isPeriod(value: unknown): value is TrendingPeriod {
-    return ConfigTrendingSlashCommand.PERIODS.some((period) => period === value);
+    return TRENDING_PERIODS.some((period) => period === value);
   }
 }
