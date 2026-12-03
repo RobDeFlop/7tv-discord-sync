@@ -16,12 +16,13 @@ import { DiscordJsEmoteAddInteraction } from "./discordjs-emote-add.ts";
 import type { EmoteAddButtonKind } from "./emote-add-interaction.ts";
 
 const preview = {
+  kind: "ready",
   id: "preview-id",
   emoteUrl: "https://7tv.app/emotes/e1",
   originalName: "Pog Champ",
   defaultName: "Pog_Champ",
   image: { animated: true, bytes: new Uint8Array([1, 2, 3]) },
-};
+} as const;
 
 test.each([true, false])("private preview preserves the names, link and confirmation buttons (Embed Links: %s)", async (hasEmbedLinks) => {
   const interaction = {
@@ -87,6 +88,7 @@ test("a cropped Managed Emote requires an explicit replacement button, not Add o
 test("an oversized preview renders its image and explanation without confirmation controls", () => {
   const importError = "This emote cannot be imported.";
   const reply = DiscordJsEmoteAddInteraction.previewReply({
+    kind: "blocked",
     emoteUrl: preview.emoteUrl,
     originalName: preview.originalName,
     image: { ...preview.image, animated: false },
@@ -124,7 +126,7 @@ test("framing edits replace the private attachment and controls, including when 
   await toggle?.updatePreview({
     kind: "emote-add-preview",
     preview: {
-      id: "new-preview-id", emoteUrl: preview.emoteUrl, originalName: preview.originalName,
+      kind: "blocked", id: "new-preview-id", emoteUrl: preview.emoteUrl, originalName: preview.originalName,
       image: cropped, framingToggle: "full-frame", importError: "This image cannot be imported.",
     },
   });

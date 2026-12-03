@@ -1,6 +1,6 @@
 import type { APIEmbed } from "discord.js";
 import type { ServerId } from "../domain/index.ts";
-import type { EmoteFramingToggle, EmoteNudge } from "./emote-add-preview.ts";
+import type { EmoteFramingToggle, EmoteNudge } from "./emote-add-previews.ts";
 import type { SlashReply } from "./slash-request.ts";
 
 export type EmoteAddButtonKind = "replace" | "add" | "name" | "cancel" | EmoteFramingToggle | EmoteNudge;
