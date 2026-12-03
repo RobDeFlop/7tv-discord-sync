@@ -111,7 +111,7 @@ export class SyncedServer {
    */
   public async place(name: string, image: EmojiImage, identity: ManagedIdentity, report: SyncReport): Promise<DiscordEmoji> {
     const created = await this.upload(name, image);
-    this.record(created, name, identity, report);
+    this.record(created, identity, report);
     return created;
   }
 
@@ -143,7 +143,7 @@ export class SyncedServer {
     } catch (failure) {
       renameFailure = failure;
     }
-    this.record(emoji, emoji.name, identity, report);
+    this.record(emoji, identity, report);
     return { kind: "replaced", emoji, renameFailure };
   }
 
@@ -179,10 +179,11 @@ export class SyncedServer {
     return emoji;
   }
 
-  private record(emoji: DiscordEmoji, name: string, identity: ManagedIdentity, report: SyncReport): void {
+  /** Record `emoji` as a Managed Emote, reported under the name it has on Discord. */
+  private record(emoji: DiscordEmoji, identity: ManagedIdentity, report: SyncReport): void {
     this.state.problemLedger.placed(identity.sevenTvEmoteId);
     this.state.addManagedEmote(new ManagedEmote(emoji.id, identity.sevenTvEmoteId, identity.tier, identity.quota));
-    report.change({ type: "created", name, animated: emoji.animated, sevenTvEmoteId: identity.sevenTvEmoteId, tier: identity.tier });
+    report.change({ type: "created", name: emoji.name, animated: emoji.animated, sevenTvEmoteId: identity.sevenTvEmoteId, tier: identity.tier });
   }
 
   private async upload(name: string, image: EmojiImage): Promise<DiscordEmoji> {

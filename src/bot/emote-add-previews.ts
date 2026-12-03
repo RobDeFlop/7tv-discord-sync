@@ -6,24 +6,7 @@ import { EmbedStyle } from "./embed-style.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { Logger, LogLevel } from "./logger.ts";
 import { DiscordPort } from "../ports/index.ts";
-import type { SlashReply } from "./slash-request.ts";
-
-export type EmoteFramingToggle = "square-crop" | "full-frame";
-export type EmoteNudge = "nudge-left" | "nudge-right" | "nudge-up" | "nudge-down";
-
-interface EmoteAddPreviewBase {
-  emoteUrl: string;
-  originalName: string;
-  image: EmojiImage;
-  framingToggle?: EmoteFramingToggle;
-  nudges?: readonly EmoteNudge[];
-}
-
-/** What the admin sees: `ready` can be confirmed, `blocked` only shows why the image cannot be imported. */
-export type EmoteAddPreview = EmoteAddPreviewBase & (
-  | { kind: "ready"; id: string; defaultName: string; replacementLabel?: string; slotNotice?: string }
-  | { kind: "blocked"; importError: string; id?: string }
-);
+import type { EmoteAddPreview, EmoteFramingToggle, EmoteNudge, SlashReply } from "./slash-request.ts";
 
 type PreviewableProposal = Exclude<RequestedEmoteProposal, { kind: "refused" }>;
 

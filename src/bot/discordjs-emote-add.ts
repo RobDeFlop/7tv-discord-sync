@@ -20,8 +20,7 @@ import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import type { ServerId } from "../domain/index.ts";
 import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddButtonKind } from "./emote-add-interaction.ts";
-import type { EmoteAddPreview, EmoteNudge } from "./emote-add-previews.ts";
-import type { SlashReply } from "./slash-request.ts";
+import type { EmoteAddPreview, EmoteNudge, SlashReply } from "./slash-request.ts";
 
 type ReplyOptions = Pick<InteractionReplyOptions, "content" | "allowedMentions" | "embeds" | "files" | "components">;
 
