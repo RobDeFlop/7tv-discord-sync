@@ -38,7 +38,7 @@ describe("SquareCropWindow", () => {
     expect(new SquareCropWindow("horizontal", 4, 9).offset).toBe(4);
   });
 
-  test.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])("centres a window given the non-finite offset %p", (offset) => {
+  test.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])("centers a window given the non-finite offset %p", (offset) => {
     expect(new SquareCropWindow("horizontal", 4, offset).offset).toBe(2);
   });
 

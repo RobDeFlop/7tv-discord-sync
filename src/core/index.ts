@@ -61,7 +61,7 @@ export class SyncCore {
 
   /** Prepare an emote preview without saving state or changing any Discord emojis. */
   public async prepareEmoteAdd(server: ServerId, link: string): Promise<RequestedEmoteProposal> {
-    return this.prepareResolvedEmote(server, await this.sevenTv.resolveEmoteLink(link));
+    return this.proposals.prepare(await this.session.load(server), await this.sevenTv.resolveEmoteLink(link), "full-frame");
   }
 
   public async prepareEmoteSearch(server: ServerId, name: string): Promise<RequestedEmoteProposal> {
@@ -73,15 +73,11 @@ export class SyncCore {
       return { kind: "refused", feedback: { level: "error", text: "Could not search 7TV. Try again in a moment." } };
     }
     if (!emote) return { kind: "refused", feedback: { level: "info", text: "No exact emote name matched your search on 7TV." } };
-    return this.prepareResolvedEmote(server, emote);
+    return this.proposals.prepare(await this.session.load(server), emote, "full-frame");
   }
 
   /** Prepare a square crop from the source artwork, without writing or reserving a Slot. */
   public async prepareEmoteCrop(server: ServerId, emote: SevenTvEmote, framing: SquareCropFraming = "square-crop"): Promise<RequestedEmoteProposal> {
-    return this.prepareResolvedEmote(server, emote, framing);
-  }
-
-  private async prepareResolvedEmote(server: ServerId, emote: SevenTvEmote, framing: EmoteFraming = "full-frame"): Promise<RequestedEmoteProposal> {
     return this.proposals.prepare(await this.session.load(server), emote, framing);
   }
 

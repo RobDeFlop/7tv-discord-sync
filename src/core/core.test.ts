@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import {
   ConfigureLogChannelCommand,
   SyncCore,
@@ -90,13 +90,13 @@ test("a proposal keeps its own copy of the image the port returned", async () =>
   discord.addServer(SERVER);
   const sevenTv = new FakeSevenTv();
   sevenTv.addEmote({ id: "e1", name: "Original", animated: false });
-  const shared = { bytes: Uint8Array.of(1, 2, 3), animated: false };
-  spyOn(sevenTv, "downloadImage").mockResolvedValue({ ok: true, image: shared });
+  const shared = Uint8Array.of(1, 2, 3);
+  sevenTv.shareImageBytes("e1", shared);
   const core = new SyncCore(sevenTv, discord, new FakeStore());
 
   const proposal = await core.prepareEmoteAdd(SERVER, "https://7tv.app/emotes/e1");
   if (proposal.kind !== "upload") throw new Error("Expected an upload proposal");
-  shared.bytes.fill(9);
+  shared.fill(9);
   await core.addEmote(SERVER, proposal);
 
   const [emoji] = discord.emojis(SERVER);

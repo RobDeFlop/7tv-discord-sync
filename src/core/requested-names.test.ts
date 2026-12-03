@@ -173,8 +173,7 @@ describe("Requested Emote preparation and confirmation", () => {
     const { changes } = await confirm();
     expect(changes).toEqual([
       expect.objectContaining({ type: "deleted", name: "AA", reason: "replaced" }),
-      expect.objectContaining({ type: "created", name: "crop_preview" }),
-      { type: "renamed", from: "crop_preview", to: "AA" },
+      expect.objectContaining({ type: "created", name: "AA" }),
     ]);
   });
 

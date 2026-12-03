@@ -198,7 +198,7 @@ export class ServerState {
     return victim ? { ok: true, displace: victim } : { ok: false };
   }
 
-  /** The one Precedence + recency ordering: Managed Emotes of `quota`, lowest Precedence first, newest first within a tier. */
+  /** Managed Emotes of `quota` in the order they give up their Slot: lowest Precedence first, newest first within a tier. */
   private giveUpOrder(quota: Quota): ManagedEmote[] {
     return this.managed
       .map((m, index) => ({ m, index }))
