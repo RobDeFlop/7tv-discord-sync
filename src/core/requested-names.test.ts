@@ -27,7 +27,7 @@ function setup() {
   return { discord, sevenTv, store, core, names, prepare, fill };
 }
 
-describe("Requested Emote preparation and confirmation", () => {
+describe("Requested Emote proposal and confirmation", () => {
   test("adds the exact name and bytes previously shown without writing during preview", async () => {
     const { core, discord, names, prepare, sevenTv, store } = setup();
     sevenTv.renameEmote("a", "Cat Face");

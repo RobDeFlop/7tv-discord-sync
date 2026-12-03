@@ -4,7 +4,7 @@ import { EmbedStyle } from "./embed-style.ts";
 import type { FeedbackRouter } from "./feedback-router.ts";
 import { Logger, LogLevel } from "./logger.ts";
 import { SlashCommand } from "./slash-command.ts";
-import { SlashReplies, type SlashRequest } from "./slash-request.ts";
+import type { SlashRequest } from "./slash-request.ts";
 
 /** Acknowledge before dispatching; the core owns when the sync runs. */
 export abstract class BackgroundSyncCommand extends SlashCommand {
@@ -13,9 +13,9 @@ export abstract class BackgroundSyncCommand extends SlashCommand {
   }
 
   protected override async run(server: ServerId, request: SlashRequest): Promise<void> {
-    await request.reply(SlashReplies.embed(EmbedStyle.card({
+    await request.reply({ kind: "embed", embed: EmbedStyle.card({
       tone: "info", icon: "⏳", title: "Sync queued", description: "This private reply will be updated with the result.",
-    })));
+    }) });
     const observer = this.feedback.privateReply(request);
     void this.schedule(server, request, observer).catch(async (error: unknown) => {
       Logger.write(LogLevel.error, `sync_failed operation=request server=${Logger.field(server)} ${Logger.failure(error)}`);

@@ -5,7 +5,7 @@ import type { ServerId } from "../domain/index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { DiscordPort } from "../ports/index.ts";
 import { EmoteAddInteraction, type EmoteAddAction } from "./emote-add-interaction.ts";
-import type { EmoteAddPreview } from "./emote-add-preview.ts";
+import type { EmoteAddPreview } from "./emote-add-previews.ts";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
@@ -140,7 +140,9 @@ test("FakeRequest snapshots embed replies and returns independent copies", async
   if (recordedEmbed?.kind !== "embed") {
     throw new Error("Expected an embed reply");
   }
-  recordedEmbed.embed.footer!.text = "Changed returned footer";
+  const { footer } = recordedEmbed.embed;
+  if (!footer) throw new Error("Expected the recorded embed footer");
+  footer.text = "Changed returned footer";
   expect(req.replies).toEqual(expected);
 });
 
@@ -164,7 +166,7 @@ function setup() {
   };
   const openPreview = async (link = EMOTE_LINK) => {
     const { preview } = await run("emote add", { link });
-    if (!preview || preview.importError !== undefined) throw new Error("Expected an importable emote preview");
+    if (preview?.kind !== "ready") throw new Error("Expected an importable emote preview");
     return preview;
   };
   const interact = async (id: string, action: EmoteAddAction) => {
@@ -273,8 +275,8 @@ describe("/emote add preview", () => {
     expect(request.deferred).toBe(true);
     expect(request.preview?.originalName).toBe("Original Name");
     expect(request.preview?.image.bytes.byteLength).toBeGreaterThan(0);
-    expect(request.preview?.importError).toContain("cannot be imported");
-    expect(request.preview?.importError).toContain("256 KB");
+    expect(request.preview).toMatchObject({ kind: "blocked", importError: expect.stringContaining("cannot be imported") });
+    expect(request.preview).toMatchObject({ importError: expect.stringContaining("256 KB") });
     expect(request.preview?.id).toBeUndefined();
     expect(discord.emojis(S)).toEqual([]);
     expect(await store.listServers()).toEqual([]);
@@ -354,7 +356,7 @@ test.each([
   expect(managedPreview?.framingToggle).toBe("square-crop");
   if (!managedPreview?.id) throw new Error("Expected a managed preview");
   const replacement = (await interact(managedPreview.id, { kind: "square-crop" })).preview;
-  if (!replacement?.id) throw new Error("Expected a replacement preview");
+  if (replacement?.kind !== "ready") throw new Error("Expected a replacement preview");
   expect(replacement.slotNotice).toContain("new Discord ID");
   expect((await interact(replacement.id, { kind: "add" })).text).toContain("no longer active");
   expect(discord.emojis(S)).toEqual([created]);

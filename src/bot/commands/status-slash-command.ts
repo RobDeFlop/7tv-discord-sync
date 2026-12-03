@@ -4,7 +4,7 @@ import type { Problem, ServerId, ServerStatus, TierUsage, WriteQueueProgress } f
 import { EmbedStyle } from "../embed-style.ts";
 import { FeedbackRouter, type LogChannel } from "../feedback-router.ts";
 import { SlashCommand } from "../slash-command.ts";
-import { SlashReplies, type SlashReply } from "../slash-request.ts";
+import type { SlashReply } from "../slash-request.ts";
 
 /** /status */
 export class StatusSlashCommand extends SlashCommand {
@@ -22,7 +22,7 @@ export class StatusSlashCommand extends SlashCommand {
     const status = await this.core.status(server);
     const hasEmbedLinks = status.logChannelId ? await this.logChannel.hasEmbedLinks(status.logChannelId) : null;
     // Only warn when the permission check confirms that Embed Links is missing.
-    return SlashReplies.embed(StatusSlashCommand.render(status, hasEmbedLinks ?? true));
+    return { kind: "embed", embed: StatusSlashCommand.render(status, hasEmbedLinks ?? true) };
   }
 
   private static render(status: ServerStatus, hasEmbedLinks: boolean): APIEmbed {

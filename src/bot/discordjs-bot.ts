@@ -53,9 +53,7 @@ export class DiscordJsSlashRequest extends SlashRequest {
   }
 
   public async reply(reply: SlashReply): Promise<void> {
-    const options = reply.kind === "emote-add-preview"
-      ? DiscordJsEmoteAddInteraction.previewReply(reply.preview, this.hasEmbedLinks)
-      : new DetailedSlashReply(reply.embed).render(this.hasEmbedLinks);
+    const options = DiscordJsEmoteAddInteraction.render(reply, this.hasEmbedLinks);
     if (this.interaction.deferred && !this.replied) await this.interaction.editReply(options);
     else if (this.replied || this.interaction.replied) await this.interaction.followUp({ ...options, flags: MessageFlags.Ephemeral });
     else await this.interaction.reply({ ...options, flags: MessageFlags.Ephemeral });

@@ -1,33 +1,50 @@
 import type { APIEmbed } from "discord.js";
 import type { RequestedEmoteProposal, SyncCore } from "../core/index.ts";
-import { EmoteNamer, type CropNudge, type EmoteFraming, type FeedbackMessage, type ServerId } from "../domain/index.ts";
+import { EmoteNamer, type CropNudge, type EmojiImage, type EmoteFraming, type FeedbackMessage, type ServerId } from "../domain/index.ts";
 import type { EmoteAddInteraction } from "./emote-add-interaction.ts";
-import type { EmoteAddPreview, EmoteFramingToggle, EmoteNudge } from "./emote-add-preview.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { Logger, LogLevel } from "./logger.ts";
-import { SlashReplies, type SlashReply } from "./slash-request.ts";
+import { DiscordPort } from "../ports/index.ts";
+import type { SlashReply } from "./slash-request.ts";
 
-type PreviewPreparation = Exclude<RequestedEmoteProposal, { kind: "refused" }>;
+export type EmoteFramingToggle = "square-crop" | "full-frame";
+export type EmoteNudge = "nudge-left" | "nudge-right" | "nudge-up" | "nudge-down";
+
+interface EmoteAddPreviewBase {
+  emoteUrl: string;
+  originalName: string;
+  image: EmojiImage;
+  framingToggle?: EmoteFramingToggle;
+  nudges?: readonly EmoteNudge[];
+}
+
+/** What the admin sees: `ready` can be confirmed, `blocked` only shows why the image cannot be imported. */
+export type EmoteAddPreview = EmoteAddPreviewBase & (
+  | { kind: "ready"; id: string; defaultName: string; replacementLabel?: string; slotNotice?: string }
+  | { kind: "blocked"; importError: string; id?: string }
+);
+
+type PreviewableProposal = Exclude<RequestedEmoteProposal, { kind: "refused" }>;
 
 interface EmoteAddSession {
   serverId: ServerId;
   userId: string;
   commandPath: string;
   expiresAt: number;
-  fullFrame: PreviewPreparation;
+  fullFrame: PreviewableProposal;
 }
 
 interface PendingEmoteAdd {
   session: EmoteAddSession;
-  preparation: PreviewPreparation;
+  proposal: PreviewableProposal;
   framing: EmoteFraming;
   timer: ReturnType<typeof setTimeout>;
 }
 
 export class EmoteAddPreviews {
   private static readonly PREVIEW_TTL_MS = 5 * 60_000;
-  /** The one pairing of window direction and button, read in both directions. */
+  /** Window directions and their buttons, looked up both ways. */
   private static readonly NUDGES: readonly (readonly [CropNudge, EmoteNudge])[] = [
     ["left", "nudge-left"], ["right", "nudge-right"], ["up", "nudge-up"], ["down", "nudge-down"],
   ];
@@ -35,13 +52,13 @@ export class EmoteAddPreviews {
 
   public constructor(private readonly core: Pick<SyncCore, "addEmote" | "prepareEmoteCrop">) {}
 
-  public open(serverId: ServerId, userId: string, commandPath: string, preparation: RequestedEmoteProposal): SlashReply {
-    if (preparation.kind === "refused") return SlashReplies.embed(FeedbackRouter.card([preparation.feedback]));
+  public open(serverId: ServerId, userId: string, commandPath: string, proposal: RequestedEmoteProposal): SlashReply {
+    if (proposal.kind === "refused") return { kind: "embed", embed: FeedbackRouter.card([proposal.feedback]) };
 
-    const session = { serverId, userId, commandPath, expiresAt: Date.now() + EmoteAddPreviews.PREVIEW_TTL_MS, fullFrame: preparation };
-    const preview = EmoteAddPreviews.render(session, preparation, "full-frame");
-    this.activate(preview, session, preparation, "full-frame");
-    return SlashReplies.preview(preview);
+    const session = { serverId, userId, commandPath, expiresAt: Date.now() + EmoteAddPreviews.PREVIEW_TTL_MS, fullFrame: proposal };
+    const preview = EmoteAddPreviews.render(session, proposal, "full-frame");
+    this.activate(preview, session, proposal, "full-frame");
+    return { kind: "emote-add-preview", preview };
   }
 
   public async handleInteraction(request: EmoteAddInteraction): Promise<void> {
@@ -53,7 +70,7 @@ export class EmoteAddPreviews {
     }
 
     const { action } = request;
-    const { preparation, session } = pending;
+    const { proposal, session } = pending;
     switch (action.kind) {
       case "square-crop":
       case "full-frame":
@@ -68,7 +85,7 @@ export class EmoteAddPreviews {
       case "nudge-down": {
         const button = action.kind;
         const direction = EmoteAddPreviews.NUDGES.find(([, candidate]) => candidate === button)?.[0];
-        const nudged = pending.framing === "full-frame" || !direction ? undefined : preparation.cropWindow?.nudge(direction);
+        const nudged = pending.framing === "full-frame" || !direction ? undefined : proposal.cropWindow?.nudge(direction);
         if (!nudged) return request.reply(EmoteAddPreviews.inactive());
         this.claim(previewId, pending);
         return this.changeFraming(request, session, nudged.framing);
@@ -78,9 +95,9 @@ export class EmoteAddPreviews {
       this.claim(previewId, pending);
       return request.reply(EmbedStyle.card({ tone: "neutral", title: "Cancelled", description: "No emote was added." }));
     }
-    if (preparation.kind === "not-importable") return request.reply(FeedbackRouter.refusal("The image shown cannot be imported."));
-    if ((preparation.kind === "replace") !== (action.kind === "replace")) return request.reply(EmoteAddPreviews.inactive());
-    if (action.kind === "name") return request.showNameForm(preparation.emote.name);
+    if (proposal.kind === "not-importable") return request.reply(FeedbackRouter.refusal("The image shown cannot be imported."));
+    if ((proposal.kind === "replace") !== (action.kind === "replace")) return request.reply(EmoteAddPreviews.inactive());
+    if (action.kind === "name") return request.showNameForm(proposal.emote.name);
     if (action.kind === "submit" && !EmoteNamer.isValid(action.name)) {
       return request.reply(FeedbackRouter.refusal("Use 2–32 characters: only letters (A–Z), numbers, and underscores. Click **Choose name** on the preview to try again."));
     }
@@ -90,7 +107,7 @@ export class EmoteAddPreviews {
     await request.defer();
     let reply: APIEmbed;
     try {
-      const { feedback } = await this.core.addEmote(session.serverId, preparation, name);
+      const { feedback } = await this.core.addEmote(session.serverId, proposal, name);
       reply = FeedbackRouter.card(feedback.map((message) => EmoteAddPreviews.withRetry(message, session.commandPath)));
     } catch (error) {
       const server = Logger.field(session.serverId);
@@ -125,43 +142,44 @@ export class EmoteAddPreviews {
 
   private async changeFraming(request: EmoteAddInteraction, session: EmoteAddSession, framing: EmoteFraming): Promise<void> {
     await request.showPreviewUpdating();
-    let preparation: RequestedEmoteProposal;
+    let proposal: RequestedEmoteProposal;
     try {
-      preparation = framing === "full-frame" ? session.fullFrame : await this.core.prepareEmoteCrop(session.serverId, session.fullFrame.emote, framing);
+      proposal = framing === "full-frame" ? session.fullFrame : await this.core.prepareEmoteCrop(session.serverId, session.fullFrame.emote, framing);
     } catch (error) {
       Logger.write(LogLevel.error, `emote_crop_failed operation=prepare_preview server=${Logger.field(session.serverId)} ${Logger.failure(error)}`);
-      return request.updatePreview(SlashReplies.embed(FeedbackRouter.refusal(`Could not prepare the crop. Run \`/${session.commandPath}\` again to retry.`)));
+      return request.updatePreview({ kind: "embed", embed: FeedbackRouter.refusal(`Could not prepare the crop. Run \`/${session.commandPath}\` again to retry.`) });
     }
-    if (session.expiresAt <= Date.now()) return request.updatePreview(SlashReplies.embed(EmoteAddPreviews.inactive()));
-    if (preparation.kind === "refused") return request.updatePreview(SlashReplies.embed(FeedbackRouter.card([preparation.feedback])));
-    const preview = EmoteAddPreviews.render(session, preparation, framing);
-    await request.updatePreview(SlashReplies.preview(preview));
-    this.activate(preview, session, preparation, framing);
+    if (session.expiresAt <= Date.now()) return request.updatePreview({ kind: "embed", embed: EmoteAddPreviews.inactive() });
+    if (proposal.kind === "refused") return request.updatePreview({ kind: "embed", embed: FeedbackRouter.card([proposal.feedback]) });
+    const preview = EmoteAddPreviews.render(session, proposal, framing);
+    await request.updatePreview({ kind: "emote-add-preview", preview });
+    this.activate(preview, session, proposal, framing);
   }
 
-  private static render(session: EmoteAddSession, preparation: PreviewPreparation, framing: EmoteFraming): EmoteAddPreview {
-    const { emote, previewImage: image } = preparation;
+  private static render(session: EmoteAddSession, proposal: PreviewableProposal, framing: EmoteFraming): EmoteAddPreview {
+    const { emote, previewImage: image } = proposal;
     const framingToggle: EmoteFramingToggle | undefined = session.fullFrame.cropWindow ? (framing === "full-frame" ? "square-crop" : "full-frame") : undefined;
-    const nudges = framing === "full-frame" ? undefined : preparation.cropWindow?.nudges.flatMap((direction) => EmoteAddPreviews.NUDGES.filter(([candidate]) => candidate === direction).map(([, button]) => button)) ?? [];
+    const nudges = framing === "full-frame" ? undefined : proposal.cropWindow?.nudges.flatMap((direction) => EmoteAddPreviews.NUDGES.filter(([candidate]) => candidate === direction).map(([, button]) => button)) ?? [];
     const preview = { emoteUrl: `https://7tv.app/emotes/${emote.id}`, originalName: emote.name, image, framingToggle, nudges };
-    if (preparation.kind === "not-importable") {
+    if (proposal.kind === "not-importable") {
       return {
         ...preview,
+        kind: "blocked",
         id: framingToggle ? crypto.randomUUID() : undefined,
-        importError: "This image cannot be imported: it exceeds Discord's 256 KB emoji limit after conversion.",
+        importError: `This image cannot be imported: it exceeds Discord's ${DiscordPort.EMOJI_MAX_BYTES / 1024} KB emoji limit after conversion.`,
       };
     }
-    const replacementLabel = preparation.kind === "replace" ? `${preparation.deleteFirst ? "Delete and replace" : "Replace"} ${preparation.defaultName}` : undefined;
-    return { ...preview, replacementLabel, id: crypto.randomUUID(), defaultName: preparation.defaultName, slotNotice: preparation.slotNotice };
+    const replacementLabel = proposal.kind === "replace" ? `${proposal.deleteFirst ? "Delete and replace" : "Replace"} ${proposal.defaultName}` : undefined;
+    return { ...preview, kind: "ready", replacementLabel, id: crypto.randomUUID(), defaultName: proposal.defaultName, slotNotice: proposal.slotNotice };
   }
 
-  private activate(preview: EmoteAddPreview, session: EmoteAddSession, preparation: PreviewPreparation, framing: EmoteFraming): void {
+  private activate(preview: EmoteAddPreview, session: EmoteAddSession, proposal: PreviewableProposal, framing: EmoteFraming): void {
     const { id } = preview;
     const remaining = session.expiresAt - Date.now();
     if (!id || remaining <= 0) return;
     const timer = setTimeout(() => this.pending.delete(id), remaining);
     timer.unref();
-    this.pending.set(id, { session, preparation, framing, timer });
+    this.pending.set(id, { session, proposal, framing, timer });
   }
 
   /** Only one action may consume a displayed revision. New controls activate only after its edit completes. */

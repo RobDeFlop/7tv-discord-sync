@@ -1,7 +1,7 @@
 import { FeedbackRouter } from "../feedback-router.ts";
 import type { ServerId } from "../../domain/index.ts";
 import { SlashCommand, type SlashOption } from "../slash-command.ts";
-import { SlashReplies, type SlashReply, type SlashRequest } from "../slash-request.ts";
+import type { SlashReply, SlashRequest } from "../slash-request.ts";
 
 /** /emote remove <name> */
 export class EmoteRemoveSlashCommand extends SlashCommand {
@@ -13,6 +13,6 @@ export class EmoteRemoveSlashCommand extends SlashCommand {
 
   protected override async run(server: ServerId, request: SlashRequest): Promise<SlashReply> {
     const { feedback } = await this.core.removeEmote(server, this.requiredString(request, "name"));
-    return SlashReplies.embed(FeedbackRouter.card(feedback));
+    return { kind: "embed", embed: FeedbackRouter.card(feedback) };
   }
 }

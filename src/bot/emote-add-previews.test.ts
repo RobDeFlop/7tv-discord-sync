@@ -4,7 +4,7 @@ import type { RequestedEmoteProposal, UploadProposal } from "../core/index.ts";
 import { SquareCropWindow, type SyncResult } from "../domain/index.ts";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmoteAddInteraction, type EmoteAddAction } from "./emote-add-interaction.ts";
-import type { EmoteAddPreview } from "./emote-add-preview.ts";
+import type { EmoteAddPreview } from "./emote-add-previews.ts";
 import { EmoteAddPreviews } from "./emote-add-previews.ts";
 import type { SlashReply } from "./slash-request.ts";
 
