@@ -225,7 +225,6 @@ export class RequestedEmoteProposals {
     const plan = await RequestedEmoteProposals.replacementPlan(synced, original, image);
     const identity = { sevenTvEmoteId: emote.id, tier: "requested", quota: ServerQuotas.quotaOf(image.animated) } as const;
     if (plan === "room") {
-      // Keep the original name and ID intact until the crop upload succeeds.
       const outcome = await synced.replaceManaged(original, { name, image, identity }, report);
       switch (outcome.kind) {
         case "kept-original-with-orphan":

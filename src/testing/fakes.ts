@@ -89,6 +89,13 @@ export class FakeDiscord extends DiscordPort {
     this.deleteFailures.set(id, [...(this.deleteFailures.get(id) ?? []), ...errors]);
   }
 
+  private readonly renameFailures = new Map<ServerId, Error[]>();
+
+  /** Make the next renames fail with `errors`, one per attempt, then let renames work again. */
+  public failNextRenames(id: ServerId, ...errors: Error[]): void {
+    this.renameFailures.set(id, [...(this.renameFailures.get(id) ?? []), ...errors]);
+  }
+
   private readonly deleteFailuresAfter = new Map<ServerId, { remaining: number; error: Error }>();
 
   /** Let `successes` more deletes work, then make every later delete fail with `error`. */
@@ -180,6 +187,8 @@ export class FakeDiscord extends DiscordPort {
 
   public async renameEmoji(id: ServerId, emojiId: string, name: string): Promise<void> {
     this.assertCanManage(id);
+    const failure = this.renameFailures.get(id)?.shift();
+    if (failure) throw failure;
     const emoji = this.server(id).emojis.find((e) => e.id === emojiId);
     if (!emoji) throw new Error(`Unknown emoji ${emojiId}`);
     if (!/^[A-Za-z0-9_]{2,32}$/.test(name)) throw new Error(`Invalid emoji name: ${name}`);

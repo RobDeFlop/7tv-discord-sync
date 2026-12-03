@@ -1,6 +1,22 @@
 import type { APIEmbed } from "discord.js";
-import type { ServerId } from "../domain/index.ts";
-import type { EmoteAddPreview } from "./emote-add-previews.ts";
+import type { EmojiImage, ServerId } from "../domain/index.ts";
+
+export type EmoteFramingToggle = "square-crop" | "full-frame";
+export type EmoteNudge = "nudge-left" | "nudge-right" | "nudge-up" | "nudge-down";
+
+interface EmoteAddPreviewBase {
+  emoteUrl: string;
+  originalName: string;
+  image: EmojiImage;
+  framingToggle?: EmoteFramingToggle;
+  nudges?: readonly EmoteNudge[];
+}
+
+/** What the admin sees: `ready` can be confirmed, `blocked` only shows why the image cannot be imported. */
+export type EmoteAddPreview = EmoteAddPreviewBase & (
+  | { kind: "ready"; id: string; defaultName: string; replacementLabel?: string; slotNotice?: string }
+  | { kind: "blocked"; importError: string; id?: string }
+);
 
 /** What a slash command answers with; renderers switch on `kind`. */
 export type SlashReply =

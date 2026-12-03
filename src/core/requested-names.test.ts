@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { SquareCropWindow } from "../domain/index.ts";
-import { DiscordPort } from "../ports/index.ts";
+import { DiscordPort, RateLimitError } from "../ports/index.ts";
 import { prepareRequestedEmote } from "../testing/requested-emotes.ts";
 import type { ConfirmableEmoteProposal } from "./index.ts";
 
@@ -175,6 +175,40 @@ describe("Requested Emote proposal and confirmation", () => {
       expect.objectContaining({ type: "deleted", name: "AA", reason: "replaced" }),
       expect.objectContaining({ type: "created", name: "AA" }),
     ]);
+  });
+
+  test("a failed rename after a crop replacement keeps the emoji under its staging name", async () => {
+    const { discord, store, confirm, original } = await replacement(false);
+    discord.failNextRenames(S, new Error("rename failed"));
+    const result = await confirm();
+    const staged = discord.emojis(S).find((e) => e.id !== original.id);
+    if (!staged) throw new Error("Expected the staged emoji to remain");
+    expect(staged.name).toBe("crop_preview");
+    expect(result.changes).toEqual([
+      expect.objectContaining({ type: "deleted", name: "AA", reason: "replaced" }),
+      expect.objectContaining({ type: "created", name: "crop_preview", sevenTvEmoteId: "a" }),
+    ]);
+    expect(result.feedback).toContainEqual({
+      level: "error",
+      text: "The crop was saved as crop_preview, but restoring the name AA failed. Use Choose name on a full-frame preview to rename it.",
+    });
+    const state = await store.load(S);
+    expect(state.findManaged("a")?.discordEmojiId).toBe(staged.id);
+    expect(state.findRequested("a")?.requestedName).toBe("AA");
+  });
+
+  test("a rate-limited rename after a crop replacement still records the emoji and pauses the command", async () => {
+    const { discord, store, confirm, original } = await replacement(false);
+    discord.failNextRenames(S, new RateLimitError(2000));
+    const result = await confirm();
+    expect(result.feedback.map((f) => f.text)).toContainEqual(expect.stringContaining("Discord stopped this command before it finished."));
+    expect(result.changes).toContainEqual(expect.objectContaining({ type: "created", name: "crop_preview", sevenTvEmoteId: "a" }));
+    const staged = discord.emojis(S).find((e) => e.id !== original.id);
+    if (!staged) throw new Error("Expected the staged emoji to remain");
+    expect(staged.name).toBe("crop_preview");
+    const state = await store.load(S);
+    expect(state.findManaged("a")?.discordEmojiId).toBe(staged.id);
+    expect(state.findRequested("a")?.requestedName).toBe("AA");
   });
 
   test("a missing backup at quota prevents deletion", async () => {

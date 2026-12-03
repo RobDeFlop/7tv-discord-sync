@@ -5,13 +5,12 @@ import type { ServerId } from "../domain/index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { DiscordPort } from "../ports/index.ts";
 import { EmoteAddInteraction, type EmoteAddAction } from "./emote-add-interaction.ts";
-import type { EmoteAddPreview } from "./emote-add-previews.ts";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
 import { FakeLogChannel, FakeServers } from "../testing/bot-fakes.ts";
 import { SlashCommandRegistry } from "./slash-command-registry.ts";
-import { SlashRequest, type SlashReply } from "./slash-request.ts";
+import { SlashRequest, type EmoteAddPreview, type SlashReply } from "./slash-request.ts";
 
 const S = "server-1";
 const EMOTE_LINK = "https://7tv.app/emotes/e1";
