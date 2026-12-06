@@ -2,7 +2,6 @@ import { Logger, LogLevel } from "../../logger.ts";
 
 /** The slice of a WebSocket the EventAPI client uses. */
 export abstract class EventSocket {
-  public onopen: ((ev: unknown) => void) | null = null;
   public onmessage: ((ev: { data: unknown }) => void) | null = null;
   public onclose: ((ev: { code?: number }) => void) | null = null;
   public onerror: ((ev: unknown) => void) | null = null;
@@ -18,7 +17,6 @@ export class WebSocketEventSocket extends EventSocket {
   public constructor(url: string) {
     super();
     this.socket = new WebSocket(url);
-    this.socket.onopen = (ev) => this.onopen?.(ev);
     this.socket.onmessage = (ev) => this.onmessage?.({ data: ev.data });
     this.socket.onclose = (ev) => this.onclose?.({ code: ev.code });
     this.socket.onerror = (ev) => {
@@ -53,9 +51,6 @@ const FATAL_CLOSE = new Set([4001, 4002, 4003, 4004]);
 export interface EventApiOptions {
   createSocket: (url: string) => EventSocket;
   onDispatch: (d: Dispatch) => void;
-  url?: string;
-  /** Delay before reconnect attempt n (0-based). Injectable for tests. */
-  backoffMs?: (attempt: number) => number;
 }
 
 /**
@@ -110,7 +105,7 @@ export class EventApiClient {
   private connect(): void {
     let socket: EventSocket;
     try {
-      socket = this.opts.createSocket(this.opts.url ?? EVENT_API_URL);
+      socket = this.opts.createSocket(EVENT_API_URL);
     } catch (error) {
       this.logFailure("seventv_socket_failed", "connect", Logger.failure(error));
       this.scheduleReconnect();
@@ -255,7 +250,7 @@ export class EventApiClient {
   }
 
   private scheduleReconnect(code?: number): void {
-    const base = this.opts.backoffMs?.(this.attempt) ?? Math.min(60_000, 1000 * 2 ** this.attempt) * (0.5 + Math.random() / 2);
+    const base = Math.min(60_000, 1000 * 2 ** this.attempt) * (0.5 + Math.random() / 2);
     // maintenance: wait at least 5 minutes
     const delay = code === 4007 ? Math.max(base, 300_000) : base;
     this.attempt++;

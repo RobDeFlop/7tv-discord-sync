@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, jest, spyOn, test } from "bun:test";
 import type { SevenTvChange } from "../../ports/index.ts";
 import { SevenTvAdapter } from "./adapter.ts";
 import { EventSocket } from "./events.ts";
@@ -131,13 +131,29 @@ test("watching a set after connect subscribes immediately", async () => {
 test("reconnects after a drop and resubscribes", async () => {
   const t = setup();
   await t.adapter.getSet(fx.SET_ID);
-  t.listen();
-  t.sockets[0]!.receive(hello);
-  t.sockets[0]!.onclose?.({ code: 4000 });
-  await Bun.sleep(1500 + 50);
-  expect(t.sockets).toHaveLength(2);
-  t.sockets[1]!.receive(hello);
-  expect(t.sockets[1]!.sent).toHaveLength(1);
+  const unsubscribe = t.listen();
+  jest.useFakeTimers();
+  try {
+    const [initialSocket] = t.sockets;
+    if (!initialSocket) throw new Error("Expected the initial EventAPI connection");
+    initialSocket.receive(hello);
+    initialSocket.onclose?.({ code: 4000 });
+    jest.advanceTimersByTime(499);
+    expect(t.sockets).toHaveLength(1);
+    jest.advanceTimersByTime(501);
+    expect(t.sockets).toHaveLength(2);
+    const [, reconnectedSocket] = t.sockets;
+    if (!reconnectedSocket) throw new Error("Expected EventAPI to reconnect");
+    expect(reconnectedSocket.sent).toEqual([]);
+    reconnectedSocket.receive(hello);
+    expect(reconnectedSocket.sent).toEqual([{
+      op: 35,
+      d: { type: "emote_set.update", condition: { object_id: fx.SET_ID } },
+    }]);
+  } finally {
+    unsubscribe();
+    jest.useRealTimers();
+  }
 });
 
 test("does not reconnect after the last listener leaves", async () => {
