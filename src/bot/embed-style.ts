@@ -16,7 +16,7 @@ export interface EmbedCard {
   image?: APIEmbed["image"];
 }
 
-/** The visual language every bot embed shares, so private replies and log posts read as one product. */
+/** Discord rejects an embed with more characters than this in total. */
 export const EMBED_MAX_TOTAL = 6000;
 export const EMBED_MAX_DESCRIPTION = 4096;
 export const EMBED_MAX_FIELD_VALUE = 1024;

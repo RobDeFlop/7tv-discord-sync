@@ -15,7 +15,6 @@ import {
 import { logger, Logger, LogLevel } from "../logger.ts";
 import type { SlashRequest } from "./slash-request.ts";
 
-/** Where background sync feedback is posted. */
 export abstract class LogChannel {
   /** Null if the bot's effective channel permission could not be verified. */
   public abstract hasEmbedLinks(channelId: string): Promise<boolean | null>;
@@ -24,7 +23,6 @@ export abstract class LogChannel {
 
 type CardHeading = Omit<EmbedCard, "description" | "fields">;
 
-/** Formats feedback as cards and routes background sync reports. */
 export class FeedbackRouter {
   private static readonly MAX_CHANGE_LIST = 512;
   private static readonly SEVERITY_ORDER = ["error", "warning", "info"] as const;
@@ -55,7 +53,6 @@ export class FeedbackRouter {
     return FeedbackRouter.compose({ tone, title }, [], feedback);
   }
 
-  /** An error card for a request the bot will not or could not carry out. */
   public static refusal(text: string): APIEmbed {
     return FeedbackRouter.card([{ level: "error", text }]);
   }

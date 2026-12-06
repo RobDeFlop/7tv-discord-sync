@@ -46,6 +46,8 @@ Fix the cause with the smallest change that satisfies the requirement. Reuse exi
 
 A comment states why: the reason, constraint or consequence the code cannot show. Keep it to one sentence where possible, and write it as permanent documentation of the code as it is, without referring to the change that produced it.
 
+No declaration needs a comment by default. Before writing or keeping one, delete it in your head: if the name, signature and types still tell the reader the same thing, leave it out. A doc comment earns its place with a reason, unit, `null` or throw behavior, ordering rule or named limit. No section dividers.
+
 ```ts
 // Good: the reason
 // Discord counts animated and static emojis against separate quotas.

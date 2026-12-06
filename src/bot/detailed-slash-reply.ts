@@ -12,7 +12,6 @@ export class DetailedSlashReply {
     return { content: this.text(), allowedMentions: { parse: [] } };
   }
 
-  /** The card as message text, e.g. for a channel without Embed Links. */
   public text(): string {
     const title = this.embed.title ? `**${this.embed.title}**` : undefined;
     const fields = (this.embed.fields ?? []).map(({ name, value }) => `**${name}**\n${value}`);

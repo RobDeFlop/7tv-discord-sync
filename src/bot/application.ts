@@ -10,7 +10,6 @@ import { GatewayEvents } from "./gateway-events.ts";
 import { logger, Logger, LogLevel } from "../logger.ts";
 import { SlashCommandRegistry } from "./slash-command-registry.ts";
 
-/** Wires the production adapters from the config into the sync core and the bot surface. */
 export class Application {
   private readonly store: PostgresStore;
   private readonly bot: DiscordBot;

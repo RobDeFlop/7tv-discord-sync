@@ -4,7 +4,6 @@ import { EmotePreviewSlashCommand } from "../emote-preview-slash-command.ts";
 import type { SlashOption } from "../slash-command.ts";
 import type { SlashRequest } from "../slash-request.ts";
 
-/** /emote search <name> */
 export class EmoteSearchSlashCommand extends EmotePreviewSlashCommand {
   public readonly path = "emote search";
   public readonly description = "Find a 7TV emote by exact name and preview it before adding";

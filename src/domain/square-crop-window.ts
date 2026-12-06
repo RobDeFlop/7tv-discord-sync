@@ -44,7 +44,6 @@ export class SquareCropWindow {
     return new SquareCropWindow(width > height ? "horizontal" : "vertical", maxOffset, offset);
   }
 
-  /** The framing that recreates this window. */
   public get framing(): EmoteFraming {
     return { offset: this.offset };
   }

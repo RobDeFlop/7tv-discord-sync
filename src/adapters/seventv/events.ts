@@ -1,7 +1,6 @@
 import { logger, Logger, LogLevel } from "../../logger.ts";
 import { MAX_TIMER_DELAY_MS } from "../../time.ts";
 
-/** The slice of a WebSocket the EventAPI client uses. */
 export abstract class EventSocket {
   public onmessage: ((ev: { data: unknown }) => void) | null = null;
   public onclose: ((ev: { code?: number }) => void) | null = null;
@@ -11,7 +10,6 @@ export abstract class EventSocket {
   public abstract close(): void;
 }
 
-/** EventSocket over the global WebSocket. */
 export class WebSocketEventSocket extends EventSocket {
   private readonly socket: WebSocket;
 
@@ -39,7 +37,6 @@ export class WebSocketEventSocket extends EventSocket {
 export type DispatchType = "emote_set.update" | "user.update";
 export interface Dispatch {
   type: DispatchType;
-  /** Id of the changed set / user. */
   objectId: string;
   /** Top-level keys the update touched, empty if the payload does not specify any. */
   changedKeys: readonly string[];
@@ -47,7 +44,6 @@ export interface Dispatch {
 
 export const EVENT_API_URL = "wss://events.7tv.io/v3";
 
-/** EventAPI v3 opcodes this client receives or sends. */
 enum Opcode {
   Dispatch = 0,
   Hello = 1,

@@ -50,7 +50,6 @@ export type EmoteFraming = "full-frame" | SquareCropFraming;
 /** A 7TV emote an admin explicitly asked for; stays even if it leaves the Source Set. */
 export interface RequestedEmote {
   sevenTvEmoteId: SevenTvEmoteId;
-  /** Name the admin asked for, if any. */
   requestedName?: string;
   /** Older requests and requests without a crop default to full frame. */
   framing?: EmoteFraming;
@@ -109,7 +108,6 @@ export interface FeedbackMessage {
     | "emote-crop-unavailable";
 }
 
-/** What a sync did to a Server's emojis. */
 export type Change =
   | {
       type: "created";
@@ -137,7 +135,6 @@ export interface TierUsage {
   byTier: Record<Tier, number>;
 }
 
-/** Discord writes for a Server that are still waiting, and when a rate-limited one retries. */
 export interface WriteQueueProgress {
   pending: number;
   /** Epoch milliseconds, or null when not rate limited. */

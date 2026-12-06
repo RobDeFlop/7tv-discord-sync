@@ -47,7 +47,6 @@ export class SourceSetMirror {
     state.problemLedger.closeSourceSet();
   }
 
-  /** Source Set emotes that left the set. Requested Emotes stay. */
   private async removeDeparted(
     synced: SyncedServer,
     report: SyncReport,

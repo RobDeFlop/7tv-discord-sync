@@ -5,7 +5,6 @@ import type { SyncReport } from "../sync-report.ts";
 import type { SyncedServer } from "../synced-server.ts";
 import { Command } from "./command.ts";
 
-/** Remove a Managed Emote by its Discord name. */
 export class RemoveEmoteCommand extends Command {
   public constructor(
     private readonly name: string,

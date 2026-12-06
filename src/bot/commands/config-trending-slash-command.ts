@@ -4,7 +4,6 @@ import { BackgroundSyncCommand } from "../background-sync-command.ts";
 import { SlashOptionError, type SlashOption } from "../slash-command.ts";
 import type { SlashRequest } from "../slash-request.ts";
 
-/** /config trending <on|off> [period] */
 export class ConfigTrendingSlashCommand extends BackgroundSyncCommand {
   public readonly path = "config trending";
   public readonly description = "Fill free slots with trending 7TV emotes";

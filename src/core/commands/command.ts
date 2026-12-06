@@ -1,7 +1,6 @@
 import type { SyncedServer } from "../synced-server.ts";
 import type { SyncReport } from "../sync-report.ts";
 
-/** An admin command. Each subclass knows how to carry itself out. */
 export abstract class Command {
   public readonly requestsSync: boolean = false;
 

@@ -45,7 +45,6 @@ export class FakeDiscord extends DiscordPort {
 
   private readonly progress = new Map<ServerId, WriteQueueProgress>();
 
-  /** Pretend writes are queued, for /status. */
   public setQueueProgress(id: ServerId, progress: WriteQueueProgress): void {
     this.progress.set(id, progress);
   }
@@ -106,14 +105,12 @@ export class FakeDiscord extends DiscordPort {
     this.deleteFailuresAfter.set(id, { remaining: successes, error });
   }
 
-  /** Forget an emoji's image, as if it could no longer be downloaded. */
   public forgetEmojiImage(emojiId: DiscordEmojiId): void {
     this.images.delete(emojiId);
   }
 
   private quotaLookupCount = 0;
 
-  /** How often slot limits were looked up. */
   public get quotaLookups(): number {
     return this.quotaLookupCount;
   }
@@ -134,13 +131,11 @@ export class FakeDiscord extends DiscordPort {
     return created;
   }
 
-  /** Remove an emoji as if an admin deleted it by hand. */
   public removeEmojiByHand(id: ServerId, emojiId: string): void {
     const s = this.server(id);
     s.emojis = s.emojis.filter((e) => e.id !== emojiId);
   }
 
-  /** Current emojis, for assertions. */
   public emojis(id: ServerId): DiscordEmoji[] {
     return this.server(id).emojis.map((e) => ({ ...e }));
   }
@@ -276,7 +271,6 @@ export class FakeSevenTv extends SevenTvPort {
     this.imageSizes.set(id, bytes);
   }
 
-  /** Push a change event to subscribers, as the EventAPI would. */
   public override emit(change: SevenTvChange): void {
     super.emit(change);
   }
@@ -319,7 +313,6 @@ export class FakeSevenTv extends SevenTvPort {
 
   private readonly downloads = new Map<SevenTvEmoteId, number>();
 
-  /** How often an emote's image was downloaded. */
   public downloadCount(id: SevenTvEmoteId): number {
     return this.downloads.get(id) ?? 0;
   }

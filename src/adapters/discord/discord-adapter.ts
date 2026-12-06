@@ -16,7 +16,6 @@ export class DiscordAdapter extends DiscordPort {
     super();
   }
 
-  /** Pending writes and rate-limit retry time for a Server, for /status. */
   public override queueProgress(server: ServerId): QueueProgress {
     return this.queue.progress(server);
   }

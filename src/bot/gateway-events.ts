@@ -4,7 +4,6 @@ import type { SevenTvChange, SevenTvPort } from "../ports/index.ts";
 import type { FeedbackRouter } from "./feedback-router.ts";
 import { logger, Logger, LogLevel } from "../logger.ts";
 
-/** The Servers the bot is currently in. */
 export abstract class ServerDirectory {
   public abstract serverIds(): ServerId[];
 }

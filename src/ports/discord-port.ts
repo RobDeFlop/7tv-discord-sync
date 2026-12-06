@@ -22,9 +22,8 @@ export abstract class DiscordPort {
   private static readonly BYTES_PER_KB = 1024;
   public static readonly EMOJI_MAX_BYTES = DiscordPort.EMOJI_MAX_KB * DiscordPort.BYTES_PER_KB;
 
-  /** The Server's current boost level (0 to 3). */
+  /** From 0 to 3. */
   public abstract getBoostLevel(server: ServerId): Promise<number>;
-  /** Whether the bot holds Manage Expressions on the Server, i.e. may add, rename and remove emojis. */
   public abstract hasManageExpressions(server: ServerId): Promise<boolean>;
   public abstract listEmojis(server: ServerId): Promise<DiscordEmoji[]>;
   /** Read the existing Discord image for a preview, or return null if unavailable. */

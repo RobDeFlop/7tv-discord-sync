@@ -55,17 +55,14 @@ export abstract class SevenTvPort {
     return candidate.toLowerCase() === query.toLowerCase();
   }
 
-  /** Tell every subscriber about a change. */
   protected emit(change: SevenTvChange): void {
     for (const listener of [...this.listeners]) listener(change);
   }
 
-  /** Hook: the first listener subscribed, so a real implementation can start watching. */
   protected onFirstListener(): void {
     // Implementations without a live feed have nothing to start.
   }
 
-  /** Hook: the last listener left, so a real implementation can stop watching. */
   protected onNoListeners(): void {
     // Implementations without a live feed have nothing to stop.
   }

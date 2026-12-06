@@ -161,7 +161,7 @@ export class ServerState {
     this.linkedUser = userId;
   }
 
-  /** Turn Trending Fill on or off; without a period the current one is kept. */
+  /** Without a period the current one is kept. */
   public setTrending(enabled: boolean, period?: TrendingPeriod): void {
     this.trendingSettings = { enabled, period: period ?? this.trendingSettings.period };
   }

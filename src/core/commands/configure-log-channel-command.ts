@@ -2,7 +2,6 @@ import type { SyncedServer } from "../synced-server.ts";
 import type { SyncReport } from "../sync-report.ts";
 import { Command } from "./command.ts";
 
-/** Choose the channel automatic-sync feedback goes to. */
 export class ConfigureLogChannelCommand extends Command {
   public constructor(private readonly logChannelId: string) {
     super();

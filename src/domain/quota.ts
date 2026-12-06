@@ -1,19 +1,17 @@
 /** Static and animated emojis have separate quotas. */
 export type Quota = "static" | "animated";
 
-/** Value object: how full one Quota is against its limit. */
 export class QuotaUsage {
   public constructor(
     public readonly used: number,
     public readonly limit: number,
   ) {}
 
-  /** Whether one more emoji fits. */
   public hasRoom(): boolean {
     return this.used < this.limit;
   }
 
-  /** How many slots remain before the limit; never negative. */
+  /** Never negative. */
   public free(): number {
     return Math.max(0, this.limit - this.used);
   }
@@ -24,7 +22,6 @@ export class QuotaUsage {
   }
 }
 
-/** Value object: how many emojis per Quota a Server may hold at its boost level. */
 export class ServerQuotas {
   public static readonly ALL: ReadonlyArray<Quota> = ["static", "animated"];
 
@@ -34,7 +31,6 @@ export class ServerQuotas {
 
   public constructor(public readonly boostLevel: number) {}
 
-  /** The quota an emoji of this kind counts against. */
   public static quotaOf(animated: boolean): Quota {
     return animated ? "animated" : "static";
   }

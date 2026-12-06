@@ -120,7 +120,6 @@ class DiscordJsGuildProvider extends GuildProvider {
   }
 }
 
-/** Production adapter over a logged-in discord.js Client. */
 export class DiscordJsAdapter extends DiscordAdapter {
   public constructor(client: Client, queue: WriteQueue = new WriteQueue()) {
     super(new DiscordJsGuildProvider(client), queue);

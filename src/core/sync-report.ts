@@ -1,6 +1,5 @@
 import type { Change, FeedbackMessage, SyncResult } from "../domain/index.ts";
 
-/** Collects what a command or reconcile step did and tells the admin. */
 export class SyncReport {
   private readonly changes: Change[] = [];
   private readonly feedback: FeedbackMessage[] = [];

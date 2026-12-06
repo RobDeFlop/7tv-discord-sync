@@ -3,7 +3,6 @@ import type { ServerId } from "../../domain/index.ts";
 import { SlashCommand, SlashOptionError, type SlashOption } from "../slash-command.ts";
 import type { SlashReply, SlashRequest } from "../slash-request.ts";
 
-/** /source unlink <delete|keep> */
 export class SourceUnlinkSlashCommand extends SlashCommand {
   public readonly path = "source unlink";
   public readonly description = "Stop mirroring the linked 7TV user";

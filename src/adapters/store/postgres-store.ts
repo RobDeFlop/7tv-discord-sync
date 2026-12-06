@@ -7,7 +7,6 @@ import { ServerState, type ServerId } from "../../domain/index.ts";
 import { StorePort } from "../../ports/index.ts";
 import { servers } from "./schema.ts";
 
-/** Stores each Server's ServerState snapshot in one Postgres row. Pass `config.databaseUrl`. */
 export class PostgresStore extends StorePort {
   private static readonly MIGRATIONS_FOLDER = fileURLToPath(
     new URL("./migrations", import.meta.url),
@@ -22,7 +21,7 @@ export class PostgresStore extends StorePort {
     this.db = drizzle(this.client);
   }
 
-  /** Apply pending drizzle migrations. Call once at startup. */
+  /** Call once at startup. */
   public async migrate(): Promise<void> {
     await migrate(this.db, { migrationsFolder: PostgresStore.MIGRATIONS_FOLDER });
   }

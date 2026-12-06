@@ -19,7 +19,6 @@ import type { SyncReport } from "./sync-report.ts";
 /** What a Managed Emote stands for: the 7TV emote, why it holds a Slot, and which quota it uses. */
 type ManagedIdentity = Pick<ManagedEmote, "sevenTvEmoteId" | "tier" | "quota">;
 
-/** The emoji that takes a Managed Emote's place: its final name, image and what it stands for. */
 export interface ManagedReplacement {
   readonly name: string;
   readonly image: EmojiImage;
@@ -87,7 +86,6 @@ export class SyncedServer {
     return this.emojis.map((e) => e.name);
   }
 
-  /** Names of every emoji except the one with `emojiId`. */
   public emojiNamesExcept(emojiId: string): string[] {
     return this.emojis.filter((e) => e.id !== emojiId).map((e) => e.name);
   }
@@ -96,7 +94,6 @@ export class SyncedServer {
     return this.emojis.filter((e) => ServerQuotas.quotaOf(e.animated) === quota);
   }
 
-  /** How full `quota` is against its limit: the emoji count against the limit at the Server's boost level. */
   public async usage(quota: Quota): Promise<QuotaUsage> {
     return new QuotaUsage(this.emojisIn(quota).length, (await this.quotas()).limit());
   }

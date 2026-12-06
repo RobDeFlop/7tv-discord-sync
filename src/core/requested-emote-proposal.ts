@@ -67,7 +67,6 @@ export interface RefusedProposal {
   readonly feedback: FeedbackMessage;
 }
 
-/** What a Requested Emote request would do, once the admin confirms it. */
 export type ConfirmableEmoteProposal = UploadProposal | PromoteProposal | ReplaceProposal;
 export type RequestedEmoteProposal =
   | ConfirmableEmoteProposal
@@ -285,7 +284,6 @@ export class RequestedEmoteProposals {
     synced.promote(existing, name, report);
   }
 
-  /** Replace only the approved Managed Emote with the previewed crop. */
   private async confirmReplacement(
     synced: SyncedServer,
     report: SyncReport,
@@ -433,7 +431,6 @@ export class RequestedEmoteProposals {
     return { bytes: image.bytes.slice(), animated: image.animated };
   }
 
-  /** The emoji must still carry the name the admin saw. */
   private static requireName(emoji: DiscordEmoji, expected: string): void {
     if (emoji.name !== expected) throw EmoteAddNameConflictError.changed();
   }

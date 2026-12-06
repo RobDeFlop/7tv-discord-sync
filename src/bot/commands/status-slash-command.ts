@@ -12,7 +12,6 @@ import { FeedbackRouter, type LogChannel } from "../feedback-router.ts";
 import { SlashCommand } from "../slash-command.ts";
 import type { SlashReply } from "../slash-request.ts";
 
-/** /status */
 export class StatusSlashCommand extends SlashCommand {
   private static readonly MAX_FIELD_VALUE = 1024;
   private static readonly MAX_PROBLEM_LENGTH = 240;

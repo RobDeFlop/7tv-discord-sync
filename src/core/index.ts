@@ -45,7 +45,6 @@ export type {
   UploadProposal,
 } from "./requested-emote-proposal.ts";
 
-/** The sync core's public interface. */
 export class SyncCore {
   private readonly lock = new ServerLock();
   private readonly session: ServerSession;
@@ -280,7 +279,6 @@ export class SyncCore {
     await this.syncIdle();
   }
 
-  /** Used/free slots per quota and tier, plus problems. */
   public async status(server: ServerId): Promise<ServerStatus> {
     const synced = await this.session.load(server);
     const { state } = synced;

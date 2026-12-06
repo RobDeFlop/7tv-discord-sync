@@ -41,7 +41,6 @@ interface ApiSearchPage {
   items: ApiEmoteSummary[];
 }
 
-/** Validates the fields consumed from 7TV v3 and maps them to domain shapes. */
 export function isApiEmote(value: unknown): value is ApiEmote {
   if (!isRecord(value)) return false;
   const { host } = value;

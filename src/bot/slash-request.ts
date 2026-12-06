@@ -30,7 +30,6 @@ export type SlashReply =
   | { kind: "embed"; embed: APIEmbed }
   | { kind: "emote-add-preview"; preview: EmoteAddPreview };
 
-/** One invocation of a slash command, as far as the bot's command handlers need to see it. */
 export abstract class SlashRequest {
   /** Full command path, e.g. "emote add" or "sync". */
   public abstract get commandPath(): string;

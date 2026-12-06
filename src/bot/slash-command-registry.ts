@@ -21,7 +21,6 @@ import { FeedbackRouter, type LogChannel } from "./feedback-router.ts";
 import type { SlashCommand, SlashOption } from "./slash-command.ts";
 import type { SlashRequest } from "./slash-request.ts";
 
-/** Knows every slash command: builds what is registered with Discord and routes a request to its command. */
 export class SlashCommandRegistry {
   private readonly commands: ReadonlyMap<string, SlashCommand>;
   private readonly previews: EmoteAddPreviews;

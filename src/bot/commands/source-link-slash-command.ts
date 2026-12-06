@@ -4,7 +4,6 @@ import { BackgroundSyncCommand } from "../background-sync-command.ts";
 import type { SlashOption } from "../slash-command.ts";
 import type { SlashRequest } from "../slash-request.ts";
 
-/** /source link <link> */
 export class SourceLinkSlashCommand extends BackgroundSyncCommand {
   public readonly path = "source link";
   public readonly description = "Mirror a 7TV user's active emote set to this Server";

@@ -59,7 +59,7 @@ class InvalidSevenTvPayloadError extends SevenTvRequestError {}
 
 export interface SevenTvAdapterOptions {
   fetch?: typeof fetch;
-  /** Open the EventAPI socket. Defaults to the global WebSocket. */
+  /** Defaults to the global WebSocket. */
   createSocket?: (url: string) => EventSocket;
   /** Connect to the EventAPI while listeners exist. Default true. */
   enableEvents?: boolean;
@@ -67,10 +67,7 @@ export interface SevenTvAdapterOptions {
   pollIntervalMs?: number;
 }
 
-/**
- * Thin 7TV adapter: HTTP + EventAPI + polling, no domain rules. Sets and users
- * it has looked up are watched for changes while at least one listener exists.
- */
+/** Sets and users it has looked up are watched for changes while at least one listener exists. */
 export class SevenTvAdapter extends SevenTvPort {
   private readonly http: typeof fetch;
   private readonly watchedSets = new Map<SevenTvSetId, string>();

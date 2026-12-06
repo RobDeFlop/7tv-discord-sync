@@ -13,7 +13,6 @@ export async function prepareRequestedEmote(
   return proposal;
 }
 
-/** Request an emote by id through the public prepare and confirm entry points. */
 export async function addRequestedEmote(
   core: SyncCore,
   server: ServerId,

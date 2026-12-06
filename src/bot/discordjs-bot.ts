@@ -15,7 +15,7 @@ import { logger, Logger, LogLevel } from "../logger.ts";
 import type { SlashCommandRegistry } from "./slash-command-registry.ts";
 import { SlashRequest, type SlashReply } from "./slash-request.ts";
 
-/** A slash command interaction behind SlashRequest. Replies are always ephemeral. */
+/** Replies are always ephemeral. */
 export class DiscordJsSlashRequest extends SlashRequest {
   private replied = false;
 
@@ -130,7 +130,6 @@ class DiscordJsServers extends ServerDirectory {
   }
 }
 
-/** Connects a discord.js Client to the bot: gateway events and slash commands in, core calls out. */
 export class DiscordBot {
   public constructor(
     private readonly client: Client,
