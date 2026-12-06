@@ -127,31 +127,31 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     if (preview.kind === "ready" && preview.replacementLabel)
       buttons.addComponents(
         new ButtonBuilder()
-          .setCustomId(this.customId(id, "replace"))
+          .setCustomId(DiscordJsEmoteAddInteraction.customId(id, "replace"))
           .setLabel(preview.replacementLabel)
           .setStyle(ButtonStyle.Danger),
       );
     else if (preview.kind === "ready")
       buttons.addComponents(
         new ButtonBuilder()
-          .setCustomId(this.customId(id, "add"))
+          .setCustomId(DiscordJsEmoteAddInteraction.customId(id, "add"))
           .setLabel("Add")
           .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
-          .setCustomId(this.customId(id, "name"))
+          .setCustomId(DiscordJsEmoteAddInteraction.customId(id, "name"))
           .setLabel("Choose name")
           .setStyle(ButtonStyle.Secondary),
       );
     if (preview.framingToggle)
       buttons.addComponents(
         new ButtonBuilder()
-          .setCustomId(this.customId(id, preview.framingToggle))
+          .setCustomId(DiscordJsEmoteAddInteraction.customId(id, preview.framingToggle))
           .setLabel(preview.framingToggle === "square-crop" ? "Crop to square" : "Keep full frame")
           .setStyle(ButtonStyle.Secondary),
       );
     buttons.addComponents(
       new ButtonBuilder()
-        .setCustomId(this.customId(id, "cancel"))
+        .setCustomId(DiscordJsEmoteAddInteraction.customId(id, "cancel"))
         .setLabel("Cancel")
         .setStyle(ButtonStyle.Secondary),
     );
@@ -161,8 +161,8 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
         new ActionRowBuilder<ButtonBuilder>().addComponents(
           preview.nudges.map((kind) =>
             new ButtonBuilder()
-              .setCustomId(this.customId(id, kind))
-              .setLabel(this.NUDGE_LABELS[kind])
+              .setCustomId(DiscordJsEmoteAddInteraction.customId(id, kind))
+              .setLabel(DiscordJsEmoteAddInteraction.NUDGE_LABELS[kind])
               .setStyle(ButtonStyle.Secondary),
           ),
         ),
@@ -228,10 +228,10 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   }
 
   private static customId(id: string, kind: EmoteAddAction["kind"]): string {
-    return `${this.PREFIX}:${id}:${kind}`;
+    return `${DiscordJsEmoteAddInteraction.PREFIX}:${id}:${kind}`;
   }
 
   private static isButtonKind(kind: string | undefined): kind is EmoteAddButtonKind {
-    return kind !== undefined && Object.hasOwn(this.BUTTON_KINDS, kind);
+    return kind !== undefined && Object.hasOwn(DiscordJsEmoteAddInteraction.BUTTON_KINDS, kind);
   }
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { SetTrendingCommand, SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { addRequestedEmote } from "../testing/requested-emotes.ts";
+import { defined } from "../testing/assert.ts";
 
 const S = "server-1";
 
@@ -129,7 +130,7 @@ describe("catch-up reconcile", () => {
     // while the bot was down:
     sevenTv.setEmotes("setA", "A", ids.slice(3, 8)); // src0-2 left, src5-7 joined
     sevenTv.renameEmote("src3", "Renamed3");
-    const gone = discord.emojis(S).find((e) => e.name === "src4")!;
+    const gone = defined(discord.emojis(S).find((e) => e.name === "src4"));
     discord.removeEmojiByHand(S, gone.id);
     discord.seedEmoji(S, { name: "handmade", animated: false });
     discord.setBoostLevel(S, 1);

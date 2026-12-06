@@ -6,21 +6,10 @@
   "linter": {
     "rules": {
       "preset": "recommended",
-      "complexity": { "noStaticOnlyClass": "off", "noThisInStatic": "off" },
+      "complexity": { "noStaticOnlyClass": "off" },
       "suspicious": { "noExplicitAny": "error" },
       "style": { "noNonNullAssertion": "error", "useImportType": "error" }
     }
   },
-  "overrides": [
-    {
-      "includes": ["**/*.test.ts", "src/testing/**"],
-      "linter": {
-        "rules": {
-          "style": { "noNonNullAssertion": "off" },
-          "suspicious": { "noExplicitAny": "off" }
-        }
-      }
-    }
-  ],
   "assist": { "actions": { "source": { "organizeImports": "off" } } }
 }

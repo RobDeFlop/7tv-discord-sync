@@ -8,6 +8,7 @@ import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
 import { Logger, LogLevel } from "../logger.ts";
 import { FakeLogChannel, FakeServers } from "../testing/bot-fakes.ts";
+import { defined } from "../testing/assert.ts";
 
 const A = "server-a";
 const B = "server-b";
@@ -54,7 +55,7 @@ describe("server events", () => {
   test("a hand-deleted emoji is noticed on emoji delete and the Managed Emote comes back", async () => {
     const { discord, events, link, names } = setup();
     await link(A);
-    discord.removeEmojiByHand(A, discord.emojis(A)[0]!.id);
+    discord.removeEmojiByHand(A, defined(discord.emojis(A)[0]).id);
     await events.emojiChanged(A);
     expect(names(A)).toEqual(["Pog"]);
   });
@@ -95,7 +96,7 @@ describe("server events", () => {
     try {
       const { discord, core, store, events, link } = setup();
       await link(A);
-      discord.removeEmojiByHand(A, discord.emojis(A)[0]!.id);
+      discord.removeEmojiByHand(A, defined(discord.emojis(A)[0]).id);
       discord.failCreatesAfter(A, 0, new RateLimitError(1_000));
       await events.emojiChanged(A);
       await events.serverLeft(A);
@@ -183,7 +184,7 @@ describe("catch-up", () => {
     const { discord, store, core, servers, events, link, names } = setup();
     await link(A);
     await link(B);
-    discord.removeEmojiByHand(A, discord.emojis(A)[0]!.id);
+    discord.removeEmojiByHand(A, defined(discord.emojis(A)[0]).id);
     servers.ids = [A]; // B was left while the bot was offline
     await events.catchUp();
     expect(names(A)).toEqual(["Pog"]);
@@ -221,7 +222,7 @@ describe("catch-up", () => {
   test("a failing Server does not stop the others", async () => {
     const { servers, events, link, names, discord } = setup();
     await link(A);
-    discord.removeEmojiByHand(A, discord.emojis(A)[0]!.id);
+    discord.removeEmojiByHand(A, defined(discord.emojis(A)[0]).id);
     servers.ids = ["unknown-server", A];
     await events.catchUp();
     expect(names(A)).toEqual(["Pog"]);
@@ -246,8 +247,8 @@ describe("feedback routing", () => {
     expect(log.sent).toEqual([]);
     await events.emojiChanged(A);
     expect(log.sent).toHaveLength(1);
-    expect(log.sent[0]!.channelId).toBe("chan-1");
-    expect(log.sent[0]!.embeds).toEqual([
+    expect(defined(log.sent[0]).channelId).toBe("chan-1");
+    expect(defined(log.sent[0]).embeds).toEqual([
       {
         color: 0xed4245,
         title: "❌ Couldn't complete that",
@@ -262,7 +263,7 @@ describe("feedback routing", () => {
     const { discord, log, events, link } = setup();
     await link(A);
     discord.revokeManageExpressions(A);
-    discord.removeEmojiByHand(A, discord.emojis(A)[0]!.id);
+    discord.removeEmojiByHand(A, defined(discord.emojis(A)[0]).id);
     await events.emojiChanged(A);
     expect(log.sent).toEqual([]);
   });

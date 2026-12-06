@@ -3,6 +3,7 @@ import { SyncCore } from "./index.ts";
 import { InvalidLinkError, ManagedEmote } from "../domain/index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { addRequestedEmote } from "../testing/requested-emotes.ts";
+import { defined } from "../testing/assert.ts";
 
 const S = "server-1";
 
@@ -48,7 +49,7 @@ describe("add", () => {
     const r = await addRequestedEmote(core, S, "e1");
     expect(errors(r)).toEqual([]);
     expect(names()).toEqual(["Pog"]);
-    expect(discord.emojis(S)[0]!.animated).toBe(false);
+    expect(defined(discord.emojis(S)[0]).animated).toBe(false);
     expect((await core.status(S)).quotas.static.byTier.requested).toBe(1);
   });
 

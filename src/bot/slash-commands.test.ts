@@ -11,6 +11,7 @@ import { GatewayEvents } from "./gateway-events.ts";
 import { FakeLogChannel, FakeServers } from "../testing/bot-fakes.ts";
 import { SlashCommandRegistry } from "./slash-command-registry.ts";
 import { SlashRequest, type EmoteAddPreview, type SlashReply } from "./slash-request.ts";
+import { defined } from "../testing/assert.ts";
 
 const S = "server-1";
 const EMOTE_LINK = "https://7tv.app/emotes/e1";
@@ -852,7 +853,7 @@ describe("registration", () => {
       ["sync", []],
       ["status", []],
     ]);
-    const emote = defs.find((d) => d.name === "emote")!;
+    const emote = defined(defs.find((d) => d.name === "emote"));
     expect(emote.options?.find((o) => o.name === "add")).toMatchObject({
       options: [{ name: "link", required: true }],
     });

@@ -44,16 +44,16 @@ interface ApiSearchPage {
 /** Validates the fields consumed from 7TV v3 and maps them to domain shapes. */
 export class SevenTvMapper {
   public static isEmote(value: unknown): value is ApiEmote {
-    if (!this.isRecord(value)) return false;
+    if (!SevenTvMapper.isRecord(value)) return false;
     const { host } = value;
-    if (!this.isEmoteSummary(value)) return false;
+    if (!SevenTvMapper.isEmoteSummary(value)) return false;
     // The source URL is fetched, so only accept the public 7TV emote CDN path and simple filenames.
     if (host == null) return true;
-    if (!this.isRecord(host) || typeof host.url !== "string") return false;
+    if (!SevenTvMapper.isRecord(host) || typeof host.url !== "string") return false;
     const { files } = host;
     if (
       files != null &&
-      (!Array.isArray(files) || !files.every((file: unknown) => this.isFile(file)))
+      (!Array.isArray(files) || !files.every((file: unknown) => SevenTvMapper.isFile(file)))
     )
       return false;
     // 7TV emits an empty URL when an emote has no image outputs.
@@ -62,10 +62,14 @@ export class SevenTvMapper {
   }
 
   public static isSet(value: unknown): value is ApiSet {
-    if (!this.isRecord(value) || !this.isId(value.id) || typeof value.name !== "string")
+    if (
+      !SevenTvMapper.isRecord(value) ||
+      !SevenTvMapper.isId(value.id) ||
+      typeof value.name !== "string"
+    )
       return false;
     const count = value.emote_count;
-    if (count !== undefined && !this.isNonNegativeInteger(count)) return false;
+    if (count !== undefined && !SevenTvMapper.isNonNegativeInteger(count)) return false;
     // v3 omits emotes for a genuinely empty set. Don't mirror a truncated, non-empty set as empty.
     if (value.emotes == null) return count === undefined || count === 0;
     return (
@@ -73,42 +77,43 @@ export class SevenTvMapper {
       (count === undefined || count === value.emotes.length) &&
       value.emotes.every(
         (entry: unknown) =>
-          this.isRecord(entry) &&
-          this.isId(entry.id) &&
+          SevenTvMapper.isRecord(entry) &&
+          SevenTvMapper.isId(entry.id) &&
           typeof entry.name === "string" &&
-          (entry.data == null || this.isEmote(entry.data)),
+          (entry.data == null || SevenTvMapper.isEmote(entry.data)),
       )
     );
   }
 
   public static isUser(value: unknown): value is ApiUser {
     return (
-      this.isRecord(value) &&
-      this.isId(value.id) &&
+      SevenTvMapper.isRecord(value) &&
+      SevenTvMapper.isId(value.id) &&
       typeof value.username === "string" &&
       (value.connections == null ||
         (Array.isArray(value.connections) &&
           value.connections.every(
             (entry: unknown) =>
-              this.isRecord(entry) &&
+              SevenTvMapper.isRecord(entry) &&
               typeof entry.platform === "string" &&
-              (entry.emote_set_id == null || this.isId(entry.emote_set_id)),
+              (entry.emote_set_id == null || SevenTvMapper.isId(entry.emote_set_id)),
           )))
     );
   }
 
   public static searchPage(value: unknown): ApiSearchPage | null {
     if (
-      !this.isRecord(value) ||
+      !SevenTvMapper.isRecord(value) ||
       (value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length > 0))
     )
       return null;
-    if (!this.isRecord(value.data) || !this.isRecord(value.data.emotes)) return null;
+    if (!SevenTvMapper.isRecord(value.data) || !SevenTvMapper.isRecord(value.data.emotes))
+      return null;
     const { count, items } = value.data.emotes;
     if (
-      !this.isNonNegativeInteger(count) ||
+      !SevenTvMapper.isNonNegativeInteger(count) ||
       !Array.isArray(items) ||
-      !items.every((item: unknown) => this.isEmoteSummary(item))
+      !items.every((item: unknown) => SevenTvMapper.isEmoteSummary(item))
     )
       return null;
     return { count, items };
@@ -116,8 +121,8 @@ export class SevenTvMapper {
 
   private static isEmoteSummary(value: unknown): value is ApiEmoteSummary {
     return (
-      this.isRecord(value) &&
-      this.isId(value.id) &&
+      SevenTvMapper.isRecord(value) &&
+      SevenTvMapper.isId(value.id) &&
       typeof value.name === "string" &&
       (value.animated == null || typeof value.animated === "boolean")
     );
@@ -125,11 +130,11 @@ export class SevenTvMapper {
 
   private static isFile(file: unknown): file is ApiFile {
     return (
-      this.isRecord(file) &&
+      SevenTvMapper.isRecord(file) &&
       typeof file.name === "string" &&
       /^\w+[.][a-zA-Z0-9]+$/.test(file.name) &&
-      this.isNonNegativeInteger(file.height) &&
-      this.isNonNegativeInteger(file.size) &&
+      SevenTvMapper.isNonNegativeInteger(file.height) &&
+      SevenTvMapper.isNonNegativeInteger(file.size) &&
       typeof file.format === "string"
     );
   }

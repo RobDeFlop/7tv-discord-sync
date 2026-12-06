@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { SyncCore, UnlinkSourceSetCommand } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { addRequestedEmote } from "../testing/requested-emotes.ts";
+import { defined } from "../testing/assert.ts";
 
 const S = "server-1";
 const userLink = (id: string) => `https://7tv.app/users/${id}`;
@@ -47,7 +48,7 @@ describe("link", () => {
     const { core } = setup();
     const r = await core.linkSourceSet(S, "https://example.com/x");
     expect(errors(r).length).toBe(1);
-    expect(errors(r)[0]!.text).toContain("7TV");
+    expect(defined(errors(r)[0]).text).toContain("7TV");
     expect((await core.status(S)).linkedUserId).toBeNull();
   });
 });
@@ -120,7 +121,7 @@ describe("reconcile mirrors the Source Set", () => {
     emotes(["a"]);
     sevenTv.setEmotes("setA", "Main", ["a"]);
     await core.linkSourceSet(S, userLink("u1"));
-    discord.removeEmojiByHand(S, discord.emojis(S)[0]!.id);
+    discord.removeEmojiByHand(S, defined(discord.emojis(S)[0]).id);
     await core.reconcile(S);
     expect(names()).toEqual(["AA"]);
   });
@@ -152,11 +153,11 @@ describe("emotes that do not fit", () => {
   test("are added once slots free up, and the pending problem clears", async () => {
     const { core, discord, names } = await fullWithOneFree();
     await core.linkSourceSet(S, userLink("u1"));
-    discord.removeEmojiByHand(S, discord.emojis(S).find((e) => e.name === "hand0")!.id);
+    discord.removeEmojiByHand(S, defined(discord.emojis(S).find((e) => e.name === "hand0")).id);
     await core.reconcile(S);
     expect(names()).toContain("BB");
     expect(names()).not.toContain("CC");
-    discord.removeEmojiByHand(S, discord.emojis(S).find((e) => e.name === "hand1")!.id);
+    discord.removeEmojiByHand(S, defined(discord.emojis(S).find((e) => e.name === "hand1")).id);
     await core.reconcile(S);
     expect(names()).toContain("CC");
     expect((await core.status(S)).problems.filter((p) => p.kind === "pending")).toEqual([]);

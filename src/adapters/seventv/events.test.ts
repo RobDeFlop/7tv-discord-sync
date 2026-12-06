@@ -4,9 +4,10 @@ import { SevenTvAdapter } from "./adapter.ts";
 import { EventSocket } from "./events.ts";
 import { SevenTvFixtures as fx } from "./fixtures.ts";
 import { FakeImagePipeline } from "../../testing/fakes.ts";
+import { defined } from "../../testing/assert.ts";
 
 class FakeSocket extends EventSocket {
-  public sent: any[] = [];
+  public sent: unknown[] = [];
   public closed = false;
   public send(d: string) {
     this.sent.push(JSON.parse(d));
@@ -21,12 +22,15 @@ class FakeSocket extends EventSocket {
 
 const hello = { op: 1, d: { heartbeat_interval: 45000, session_id: "s" } };
 
+type SetDocument = { emotes: { name: string }[] };
+type UserDocument = { connections: ({ emote_set_id: string | null } | null)[] };
+
 function setup() {
-  const sets = new Map<string, unknown>([[fx.SET_ID, structuredClone(fx.emoteSet)]]);
-  const users = new Map<string, unknown>([[fx.USER_ID, structuredClone(fx.user)]]);
+  const sets = new Map<string, SetDocument>([[fx.SET_ID, structuredClone(fx.emoteSet)]]);
+  const users = new Map<string, UserDocument>([[fx.USER_ID, structuredClone(fx.user)]]);
   const fetchFn = (async (u: string) => {
     const m = /\/(emote-sets|users)\/(\w+)$/.exec(u);
-    const hit = m && (m[1] === "users" ? users : sets).get(m[2]!);
+    const hit = m && (m[1] === "users" ? users : sets).get(defined(m[2]));
     return hit ? Response.json(hit) : new Response("", { status: 404 });
   }) as unknown as typeof fetch;
   const sockets: FakeSocket[] = [];
@@ -55,12 +59,12 @@ test("subscribes to watched set and user over the EventAPI after hello", async (
   await t.adapter.getSet(fx.SET_ID);
   await t.adapter.getUser(fx.USER_ID);
   t.listen();
-  t.sockets[0]!.receive(hello);
-  expect(t.sockets[0]!.sent).toContainEqual({
+  defined(t.sockets[0]).receive(hello);
+  expect(defined(t.sockets[0]).sent).toContainEqual({
     op: 35,
     d: { type: "emote_set.update", condition: { object_id: fx.SET_ID } },
   });
-  expect(t.sockets[0]!.sent).toContainEqual({
+  expect(defined(t.sockets[0]).sent).toContainEqual({
     op: 35,
     d: { type: "user.update", condition: { object_id: fx.USER_ID } },
   });
@@ -70,8 +74,8 @@ test("a set update dispatch emits set-changed", async () => {
   const t = setup();
   await t.adapter.getSet(fx.SET_ID);
   t.listen();
-  t.sockets[0]!.receive(hello);
-  t.sockets[0]!.receive({
+  defined(t.sockets[0]).receive(hello);
+  defined(t.sockets[0]).receive({
     op: 0,
     d: { type: "emote_set.update", body: { id: fx.SET_ID, pushed: [{ key: "emotes", index: 3 }] } },
   });
@@ -82,13 +86,13 @@ test("a user connections update emits active-set-switched; unrelated user update
   const t = setup();
   await t.adapter.getUser(fx.USER_ID);
   t.listen();
-  t.sockets[0]!.receive(hello);
-  t.sockets[0]!.receive({
+  defined(t.sockets[0]).receive(hello);
+  defined(t.sockets[0]).receive({
     op: 0,
     d: { type: "user.update", body: { id: fx.USER_ID, updated: [{ key: "avatar_url" }] } },
   });
   expect(t.changes).toEqual([]);
-  t.sockets[0]!.receive({
+  defined(t.sockets[0]).receive({
     op: 0,
     d: {
       type: "user.update",
@@ -102,7 +106,7 @@ test("malformed EventAPI frames and socket errors are logged without dropping la
   const t = setup();
   await t.adapter.getUser(fx.USER_ID);
   const off = t.listen();
-  const socket = t.sockets[0]!;
+  const socket = defined(t.sockets[0]);
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   try {
     socket.onmessage?.({ data: "malformed {JSON" });
@@ -151,9 +155,9 @@ test("malformed EventAPI frames and socket errors are logged without dropping la
 test("watching a set after connect subscribes immediately", async () => {
   const t = setup();
   t.listen();
-  t.sockets[0]!.receive(hello);
+  defined(t.sockets[0]).receive(hello);
   await t.adapter.getSet(fx.SET_ID);
-  expect(t.sockets[0]!.sent).toHaveLength(1);
+  expect(defined(t.sockets[0]).sent).toHaveLength(1);
 });
 
 test("reconnects after a drop and resubscribes", async () => {
@@ -190,7 +194,7 @@ test("does not reconnect after the last listener leaves", async () => {
   const t = setup();
   const off = t.listen();
   off();
-  expect(t.sockets[0]!.closed).toBe(true);
+  expect(defined(t.sockets[0]).closed).toBe(true);
 });
 
 test("polling emits set-changed when contents or aliases differ, once", async () => {
@@ -199,7 +203,7 @@ test("polling emits set-changed when contents or aliases differ, once", async ()
   t.listen();
   await t.adapter.pollOnce();
   expect(t.changes).toEqual([]);
-  (t.sets.get(fx.SET_ID) as any).emotes[0].name = "renamed";
+  defined(defined(t.sets.get(fx.SET_ID)).emotes[0]).name = "renamed";
   await t.adapter.pollOnce();
   await t.adapter.pollOnce();
   expect(t.changes).toEqual([{ type: "set-changed", setId: fx.SET_ID }]);
@@ -238,7 +242,8 @@ test("polling emits active-set-switched when the user's active set changes", asy
   const t = setup();
   await t.adapter.getUser(fx.USER_ID);
   t.listen();
-  (t.users.get(fx.USER_ID) as any).connections[1].emote_set_id = "01OTHERSETAAAAAAAAAAAAAAAA";
+  defined(defined(t.users.get(fx.USER_ID)).connections[1]).emote_set_id =
+    "01OTHERSETAAAAAAAAAAAAAAAA";
   await t.adapter.pollOnce();
   expect(t.changes).toEqual([{ type: "active-set-switched", userId: fx.USER_ID }]);
 });
@@ -247,9 +252,12 @@ test("an event does not make the next poll report the same change again", async 
   const t = setup();
   await t.adapter.getSet(fx.SET_ID);
   t.listen();
-  t.sockets[0]!.receive(hello);
-  (t.sets.get(fx.SET_ID) as any).emotes.pop();
-  t.sockets[0]!.receive({ op: 0, d: { type: "emote_set.update", body: { id: fx.SET_ID } } });
+  defined(t.sockets[0]).receive(hello);
+  defined(t.sets.get(fx.SET_ID)).emotes.pop();
+  defined(t.sockets[0]).receive({
+    op: 0,
+    d: { type: "emote_set.update", body: { id: fx.SET_ID } },
+  });
   await t.adapter.pollOnce();
   expect(t.changes).toHaveLength(1);
 });

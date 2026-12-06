@@ -15,7 +15,7 @@ export abstract class BackgroundSyncCommand extends SlashCommand {
     super(core);
   }
 
-  protected override async run(server: ServerId, request: SlashRequest): Promise<void> {
+  protected override async run(server: ServerId, request: SlashRequest): Promise<undefined> {
     this.validate(request);
     await request.reply({
       kind: "embed",

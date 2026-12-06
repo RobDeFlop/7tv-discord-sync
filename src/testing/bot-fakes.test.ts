@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { FakeLogChannel } from "./bot-fakes.ts";
+import { defined } from "../testing/assert.ts";
 
 test("FakeLogChannel snapshots sent embeds and returns independent copies", async () => {
   const log = new FakeLogChannel();
@@ -16,6 +17,6 @@ test("FakeLogChannel snapshots sent embeds and returns independent copies", asyn
   const sent = log.sent;
   expect(sent).toEqual(expected);
 
-  sent[0]!.embeds[0]!.footer!.text = "Changed returned footer";
+  defined(defined(defined(sent[0]).embeds[0]).footer).text = "Changed returned footer";
   expect(log.sent).toEqual(expected);
 });

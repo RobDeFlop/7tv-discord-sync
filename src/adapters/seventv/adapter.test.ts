@@ -3,6 +3,13 @@ import { InvalidLinkError } from "../../domain/index.ts";
 import { FakeImagePipeline } from "../../testing/fakes.ts";
 import { SevenTvAdapter, SevenTvRequestError, SevenTvSearchError } from "./adapter.ts";
 import { SevenTvFixtures as fx } from "./fixtures.ts";
+import { defined } from "../../testing/assert.ts";
+
+type GqlBody = { variables: { limit: number; filter: { category: string } } };
+
+function gqlBody(calls: readonly { body?: unknown }[]): GqlBody {
+  return defined(calls[0]).body as GqlBody;
+}
 
 function setup(routes: Record<string, unknown | Uint8Array | number>) {
   const calls: { url: string; body?: unknown }[] = [];
@@ -187,8 +194,8 @@ describe("trending", () => {
     const { adapter, calls } = setup({ [`${API}/gql`]: fx.trendingResponse });
     const emotes = await adapter.getTrending("week", 2);
     expect(emotes.map((e) => e.id)).toEqual([fx.EMOTE_ID, fx.STATIC_ID]);
-    expect((calls[0]!.body as any).variables.filter.category).toBe("TRENDING_WEEK");
-    expect((calls[0]!.body as any).variables.limit).toBe(2);
+    expect(gqlBody(calls).variables.filter.category).toBe("TRENDING_WEEK");
+    expect(gqlBody(calls).variables.limit).toBe(2);
   });
 
   test.each([
@@ -198,7 +205,7 @@ describe("trending", () => {
   ] as const)("period %s", async (period, category) => {
     const { adapter, calls } = setup({ [`${API}/gql`]: fx.trendingResponse });
     await adapter.getTrending(period, 5);
-    expect((calls[0]!.body as any).variables.filter.category).toBe(category);
+    expect(gqlBody(calls).variables.filter.category).toBe(category);
   });
 
   test("pages until the limit is reached and truncates", async () => {
@@ -211,9 +218,9 @@ describe("trending", () => {
       },
     });
     let n = 0;
-    const calls: any[] = [];
+    const calls: { variables: { page: number } }[] = [];
     const fetchFn = (async (_u: string, init?: RequestInit) => {
-      calls.push(JSON.parse(String(init!.body)));
+      calls.push(JSON.parse(String(defined(init).body)));
       return Response.json(page(++n));
     }) as unknown as typeof fetch;
     const adapter = new SevenTvAdapter(

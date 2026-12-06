@@ -2,6 +2,7 @@ import { describe, expect, jest, test } from "bun:test";
 import type { EmojiImage } from "../../domain/index.ts";
 import { DiscordAdapter, MissingPermissionError, RateLimitError } from "./discord-adapter.ts";
 import { GuildGateway, GuildProvider } from "./guild-gateway.ts";
+import { defined } from "../../testing/assert.ts";
 
 type Emoji = { id: string; name: string; animated: boolean };
 
@@ -41,7 +42,7 @@ class TestGuild extends GuildGateway {
 
   public async renameEmoji(id: string, name: string): Promise<void> {
     this.calls.push(`rename ${id}`);
-    this.emojis.get(id)!.name = name;
+    defined(this.emojis.get(id)).name = name;
   }
 
   public async deleteEmoji(id: string): Promise<void> {
@@ -56,7 +57,7 @@ class TestGuilds extends GuildProvider {
   }
 
   public async getGuild(server: string): Promise<GuildGateway> {
-    return this.guilds[server]!;
+    return defined(this.guilds[server]);
   }
 }
 
@@ -102,7 +103,7 @@ describe("DiscordAdapter", () => {
     const created = await adapter.createEmoji("s", { name: "pog", image: img(false) });
     expect(created).toEqual({ id: "e1", name: "pog", animated: false });
     await adapter.renameEmoji("s", "e1", "pogu");
-    expect(g.emojis.get("e1")!.name).toBe("pogu");
+    expect(defined(g.emojis.get("e1")).name).toBe("pogu");
     await adapter.deleteEmoji("s", "e1");
     expect(g.emojis.size).toBe(0);
   });

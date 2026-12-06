@@ -20,6 +20,7 @@ import { DiscordBot, DiscordJsSlashRequest } from "./discordjs-bot.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
 import { SlashCommandRegistry } from "./slash-command-registry.ts";
+import { defined } from "../testing/assert.ts";
 
 class GatewayCommandInteraction extends ChatInputCommandInteraction {
   public constructor(client: Client<true>) {
@@ -171,7 +172,7 @@ test("/emote search defers privately and renders the matched catalog emote with 
     new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction),
   );
   expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
-  const reply = interaction.editReply.mock.calls[0]![0];
+  const reply = defined(interaction.editReply.mock.calls[0]?.[0]);
   expect(reply.embeds).toMatchObject([
     {
       url: "https://7tv.app/emotes/e1",
@@ -254,14 +255,14 @@ class LogChannelStatusFixture {
     );
     expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
     expect(interaction.editReply).toHaveBeenCalledTimes(1);
-    return interaction.editReply.mock.calls[0]![0];
+    return defined(interaction.editReply.mock.calls[0]?.[0]);
   }
 
   public async status(): Promise<APIEmbed> {
     const reply = await this.run("status");
     expect(reply.content).toBeUndefined();
     expect(reply.embeds).toHaveLength(1);
-    const embed = reply.embeds![0]!;
+    const embed = defined(defined(reply.embeds)[0]);
     return "toJSON" in embed ? embed.toJSON() : embed;
   }
 

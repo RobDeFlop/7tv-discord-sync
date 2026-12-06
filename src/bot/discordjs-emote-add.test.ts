@@ -14,6 +14,7 @@ import {
 import { DiscordJsSlashRequest } from "./discordjs-bot.ts";
 import { DiscordJsEmoteAddInteraction } from "./discordjs-emote-add.ts";
 import type { EmoteAddButtonKind } from "./emote-add-interaction.ts";
+import { defined } from "../testing/assert.ts";
 
 const preview = {
   kind: "ready",
@@ -42,7 +43,7 @@ test.each([true, false])(
     const slotNotice = "Adding this emote could remove a lower-precedence Managed Emote.";
     await request.reply({ kind: "emote-add-preview", preview: { ...preview, slotNotice } });
     expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
-    const [reply] = interaction.editReply.mock.calls[0]!;
+    const [reply] = defined(interaction.editReply.mock.calls[0]);
     if (hasEmbedLinks) {
       expect(reply.files).toEqual([
         { name: "preview.gif", attachment: Buffer.from(preview.image.bytes) },
@@ -208,7 +209,7 @@ test("framing edits replace the private attachment and controls, including when 
 test("the Choose name button opens a prefilled modal, and its submission routes to the same preview", async () => {
   const row = DiscordJsEmoteAddInteraction.previewReply(preview, true).components?.[0];
   if (!(row instanceof ActionRowBuilder)) throw new Error("Expected emote preview buttons");
-  const button = row.toJSON().components[1]!;
+  const button = row.toJSON().components[1];
   const showModal = mock(async (_modal: ModalBuilder) => {});
   const chooseName = DiscordJsEmoteAddInteraction.from({
     customId: "custom_id" in button ? button.custom_id : undefined,
@@ -216,7 +217,7 @@ test("the Choose name button opens a prefilled modal, and its submission routes 
     showModal,
   } as unknown as Interaction);
   await chooseName?.showNameForm(preview.originalName);
-  const [modal] = showModal.mock.calls[0]!;
+  const [modal] = defined(showModal.mock.calls[0]);
   const form = modal.toJSON();
   const label = form.components[0];
   if (label?.type !== ComponentType.Label || label.component.type !== ComponentType.TextInput) {

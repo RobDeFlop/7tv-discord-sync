@@ -5,6 +5,7 @@ import { FakeLogChannel } from "../testing/bot-fakes.ts";
 import { SyncCore } from "../core/index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
+import { defined } from "../testing/assert.ts";
 
 test("a failed Discord request logs the operation and numeric diagnostics, not the request", async () => {
   const store = new FakeStore();
@@ -64,7 +65,7 @@ test("FeedbackRouter keeps all severities visible within the combined embed text
   });
 
   expect(log.sent).toHaveLength(1);
-  const [embed] = log.sent[0]!.embeds;
+  const [embed] = defined(log.sent[0]).embeds;
   expect(embed).toMatchObject({ title: "❌ Couldn't complete that", color: 0xed4245 });
   const [error, warning, info] = embed?.description?.split("\n") ?? [];
   expect(error).toBe("❌ Could not finish syncing.");
