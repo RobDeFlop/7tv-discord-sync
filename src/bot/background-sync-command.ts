@@ -2,7 +2,7 @@ import type { SyncCore, SyncObserver } from "../core/index.ts";
 import type { ServerId } from "../domain/index.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import type { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { Logger, LogLevel } from "../logger.ts";
 import { SlashCommand } from "./slash-command.ts";
 import type { SlashRequest } from "./slash-request.ts";
 

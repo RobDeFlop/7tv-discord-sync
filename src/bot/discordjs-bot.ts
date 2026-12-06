@@ -11,7 +11,7 @@ import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { DiscordJsEmoteAddInteraction } from "./discordjs-emote-add.ts";
 import { LogChannel } from "./feedback-router.ts";
 import { ServerDirectory, type GatewayEvents } from "./gateway-events.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { Logger, LogLevel } from "../logger.ts";
 import type { SlashCommandRegistry } from "./slash-command-registry.ts";
 import { SlashRequest, type SlashReply } from "./slash-request.ts";
 

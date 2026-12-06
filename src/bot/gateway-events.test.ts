@@ -6,7 +6,7 @@ import type { ServerId } from "../domain/index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { Logger, LogLevel } from "../logger.ts";
 import { FakeLogChannel, FakeServers } from "../testing/bot-fakes.ts";
 
 const A = "server-a";

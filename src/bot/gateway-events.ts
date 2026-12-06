@@ -2,7 +2,7 @@ import type { SyncCore, SyncObserver } from "../core/index.ts";
 import type { ServerId } from "../domain/index.ts";
 import type { SevenTvChange, SevenTvPort } from "../ports/index.ts";
 import type { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { Logger, LogLevel } from "../logger.ts";
 
 /** The Servers the bot is currently in. */
 export abstract class ServerDirectory {

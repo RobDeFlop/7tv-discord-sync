@@ -4,7 +4,7 @@ import { EmoteNamer, type CropNudge, type EmojiImage, type EmoteFraming, type Fe
 import type { EmoteAddInteraction } from "./emote-add-interaction.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { Logger, LogLevel } from "../logger.ts";
 import { DiscordPort } from "../ports/index.ts";
 import type { EmoteAddPreview, EmoteFramingToggle, EmoteNudge, SlashReply } from "./slash-request.ts";
 

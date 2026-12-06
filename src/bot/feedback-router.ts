@@ -2,7 +2,7 @@ import type { APIEmbed, APIEmbedField } from "discord.js";
 import type { SyncCore, SyncObserver, SyncUpdate } from "../core/index.ts";
 import type { Change, FeedbackMessage, ServerId, SyncResult } from "../domain/index.ts";
 import { EmbedStyle, type EmbedCard } from "./embed-style.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { Logger, LogLevel } from "../logger.ts";
 import type { SlashRequest } from "./slash-request.ts";
 
 /** Where background sync feedback is posted. */

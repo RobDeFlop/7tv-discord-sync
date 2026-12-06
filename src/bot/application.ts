@@ -7,7 +7,7 @@ import { ImagePipeline } from "../image/pipeline.ts";
 import { DiscordBot } from "./discordjs-bot.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { Logger, LogLevel } from "../logger.ts";
 import { SlashCommandRegistry } from "./slash-command-registry.ts";
 
 /** Wires the production adapters from the config into the sync core and the bot surface. */

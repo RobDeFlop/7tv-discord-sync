@@ -1,7 +1,7 @@
 import type { SyncCore, Command } from "../core/index.ts";
 import { DomainError, type ServerId } from "../domain/index.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { Logger, LogLevel } from "../logger.ts";
 import type { SlashReply, SlashRequest } from "./slash-request.ts";
 
 export interface SlashOption {
