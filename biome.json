@@ -6,7 +6,6 @@
   "linter": {
     "rules": {
       "preset": "recommended",
-      "complexity": { "noStaticOnlyClass": "off" },
       "suspicious": { "noExplicitAny": "error" },
       "style": { "noNonNullAssertion": "error", "useImportType": "error" }
     }
