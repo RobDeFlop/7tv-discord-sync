@@ -16,7 +16,7 @@ import {
   type SevenTvPort,
   type StorePort,
 } from "../ports/index.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import { AddEmoteCommand } from "./commands/add-emote-command.ts";
 import { RemoveEmoteCommand } from "./commands/remove-emote-command.ts";
 import { LinkSourceSetCommand } from "./commands/link-source-set-command.ts";
@@ -92,7 +92,7 @@ export class SyncCore {
     try {
       emote = await this.sevenTv.findEmoteByExactName(name);
     } catch (error) {
-      Logger.write(
+      logger.write(
         LogLevel.warn,
         `emote_search_unavailable operation=prepare_preview server=${Logger.field(server)} ${Logger.failure(error)}`,
       );

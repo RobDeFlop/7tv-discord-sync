@@ -5,23 +5,44 @@ export enum LogLevel {
   error,
 }
 
+/** Where formatted lines go. `console` satisfies it; tests pass a recorder instead. */
+export interface LogSink {
+  debug(line: string): void;
+  info(line: string): void;
+  warn(line: string): void;
+  error(line: string): void;
+}
+
 export class Logger {
-  public static write(level: LogLevel, message: string): void {
-    if (level < Logger.minimum()) return;
+  public constructor(
+    private readonly minimum: LogLevel,
+    private readonly sink: LogSink = console,
+  ) {}
+
+  /** Reads the threshold once at startup, so a changed `LOG_LEVEL` needs a restart. */
+  public static fromEnv(
+    env: Record<string, string | undefined> = process.env,
+    sink: LogSink = console,
+  ): Logger {
+    return new Logger(Logger.parseLevel(env.LOG_LEVEL), sink);
+  }
+
+  public write(level: LogLevel, message: string): void {
+    if (level < this.minimum) return;
     const line = `${new Date().toISOString()} ${LogLevel[level].toUpperCase()} ${message}`;
 
     switch (level) {
       case LogLevel.debug:
-        console.debug(line);
+        this.sink.debug(line);
         break;
       case LogLevel.info:
-        console.info(line);
+        this.sink.info(line);
         break;
       case LogLevel.warn:
-        console.warn(line);
+        this.sink.warn(line);
         break;
       case LogLevel.error:
-        console.error(line);
+        this.sink.error(line);
         break;
     }
   }
@@ -63,8 +84,8 @@ export class Logger {
     return typeof name === "string" && /^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(name) ? name : "Error";
   }
 
-  private static minimum(): LogLevel {
-    switch (process.env.LOG_LEVEL?.toLowerCase()) {
+  private static parseLevel(value: string | undefined): LogLevel {
+    switch (value?.toLowerCase()) {
       case "debug":
         return LogLevel.debug;
       case "warn":
@@ -76,3 +97,5 @@ export class Logger {
     }
   }
 }
+
+export const logger = Logger.fromEnv();

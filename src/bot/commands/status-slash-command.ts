@@ -7,7 +7,7 @@ import type {
   TierUsage,
   WriteQueueProgress,
 } from "../../domain/index.ts";
-import { EmbedStyle } from "../embed-style.ts";
+import { embedCard, relativeTime, usageBar } from "../embed-style.ts";
 import { FeedbackRouter, type LogChannel } from "../feedback-router.ts";
 import { SlashCommand } from "../slash-command.ts";
 import type { SlashReply } from "../slash-request.ts";
@@ -56,7 +56,7 @@ export class StatusSlashCommand extends SlashCommand {
 
     const user = status.linkedUserId;
     // Inline fields lay out in rows of three: slot usage and the queue, then the settings.
-    return EmbedStyle.card({
+    return embedCard({
       tone: actions.length ? "warning" : "success",
       title: actions.length ? "Action needed" : "No action needed",
       description: actions.map((action) => `• ${action}`).join("\n"),
@@ -89,8 +89,7 @@ export class StatusSlashCommand extends SlashCommand {
     const lines = [
       `**${last.changeCount}** emoji ${last.changeCount === 1 ? "change" : "changes"}.`,
     ];
-    if (last.retryAt !== undefined)
-      lines.push(`Resume scheduled ${EmbedStyle.relativeTime(last.retryAt)}.`);
+    if (last.retryAt !== undefined) lines.push(`Resume scheduled ${relativeTime(last.retryAt)}.`);
     if (last.feedback.length) lines.push(FeedbackRouter.format(last.feedback));
     return lines.join("\n").slice(0, StatusSlashCommand.MAX_FIELD_VALUE).toWellFormed();
   }
@@ -101,7 +100,7 @@ export class StatusSlashCommand extends SlashCommand {
       name,
       inline: true,
       value: [
-        `${EmbedStyle.bar(used, used + free)} **${used}**/${used + free}`,
+        `${usageBar(used, used + free)} **${used}**/${used + free}`,
         `Reserved Slots: ${byTier.reserved}`,
         `Requested Emotes: ${byTier.requested}`,
         `Source Set: ${byTier.source}`,
@@ -114,7 +113,7 @@ export class StatusSlashCommand extends SlashCommand {
     if (pending === 0) return "Idle";
     const base = `${pending} ${pending === 1 ? "write" : "writes"} pending`;
     if (retryingAt === null) return base;
-    return `${base}. Rate limited by Discord; retrying ${EmbedStyle.relativeTime(retryingAt)}.`;
+    return `${base}. Rate limited by Discord; retrying ${relativeTime(retryingAt)}.`;
   }
 
   private static problems(problems: ReadonlyArray<Problem>): string {

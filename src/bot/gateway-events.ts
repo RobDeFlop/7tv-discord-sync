@@ -2,7 +2,7 @@ import type { SyncCore, SyncObserver } from "../core/index.ts";
 import type { ServerId } from "../domain/index.ts";
 import type { SevenTvChange, SevenTvPort } from "../ports/index.ts";
 import type { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 
 /** The Servers the bot is currently in. */
 export abstract class ServerDirectory {
@@ -32,7 +32,7 @@ export class GatewayEvents {
     try {
       await this.core.removeServer(server);
     } catch (error) {
-      Logger.write(
+      logger.write(
         LogLevel.error,
         `server_remove_failed operation=remove_state server=${Logger.field(server)} ${Logger.failure(error)}`,
       );
@@ -98,7 +98,7 @@ export class GatewayEvents {
           const present = new Set(this.servers.serverIds());
           for (const server of targets) if (present.has(server)) this.queue(server);
         } catch (error) {
-          Logger.write(
+          logger.write(
             LogLevel.error,
             `seventv_change_failed operation=find_targets ${Logger.failure(error)}`,
           );
@@ -111,7 +111,7 @@ export class GatewayEvents {
 
   private queue(server: ServerId): void {
     void this.core.reconcile(server, this.deliveries, "automatic").catch((error: unknown) => {
-      Logger.write(
+      logger.write(
         LogLevel.error,
         `sync_failed operation=schedule server=${Logger.field(server)} ${Logger.failure(error)}`,
       );

@@ -11,7 +11,7 @@ import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { DiscordJsEmoteAddInteraction } from "./discordjs-emote-add.ts";
 import { LogChannel } from "./feedback-router.ts";
 import { ServerDirectory, type GatewayEvents } from "./gateway-events.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import type { SlashCommandRegistry } from "./slash-command-registry.ts";
 import { SlashRequest, type SlashReply } from "./slash-request.ts";
 
@@ -90,18 +90,18 @@ class DiscordJsLogChannel extends LogChannel {
         const botMember = await channel.guild.members.fetchMe();
         const permissions = channel.permissionsFor(botMember);
         if (permissions) return permissions.has(PermissionFlagsBits.EmbedLinks);
-        Logger.write(
+        logger.write(
           LogLevel.warn,
           `discord_permissions_unavailable ${fields} reason=permissions_unknown`,
         );
       } else {
-        Logger.write(
+        logger.write(
           LogLevel.warn,
           `discord_permissions_unavailable ${fields} reason=channel_unavailable`,
         );
       }
     } catch (error) {
-      Logger.write(
+      logger.write(
         LogLevel.warn,
         `discord_permissions_unavailable ${fields} ${Logger.failure(error)}`,
       );
@@ -170,7 +170,7 @@ export class DiscordBot {
     c.on("interactionCreate", (interaction) => {
       void this.onInteraction(interaction).catch((error: unknown) => {
         const server = Logger.field(interaction.guildId ?? "none");
-        Logger.write(
+        logger.write(
           LogLevel.error,
           `interaction_failed operation=handle_interaction server=${server} ${Logger.failure(error)}`,
         );
@@ -191,12 +191,12 @@ export class DiscordBot {
       await this.client.application?.commands.set(this.registry.definitions());
       operation = "catch_up_servers";
       await this.events.catchUp();
-      Logger.write(
+      logger.write(
         LogLevel.info,
         `bot_ready operation=${operation} servers=${this.client.guilds.cache.size}`,
       );
     } catch (error) {
-      Logger.write(
+      logger.write(
         LogLevel.error,
         `startup_failed operation=${operation} ${Logger.failure(error)}`,
       );

@@ -1,8 +1,8 @@
 import type { SyncCore, SyncObserver } from "../core/index.ts";
 import type { ServerId } from "../domain/index.ts";
-import { EmbedStyle } from "./embed-style.ts";
+import { embedCard } from "./embed-style.ts";
 import type { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import { SlashCommand } from "./slash-command.ts";
 import type { SlashRequest } from "./slash-request.ts";
 
@@ -19,7 +19,7 @@ export abstract class BackgroundSyncCommand extends SlashCommand {
     this.validate(request);
     await request.reply({
       kind: "embed",
-      embed: EmbedStyle.card({
+      embed: embedCard({
         tone: "info",
         icon: "⏳",
         title: "Sync queued",
@@ -28,7 +28,7 @@ export abstract class BackgroundSyncCommand extends SlashCommand {
     });
     const observer = this.feedback.privateReply(request);
     void this.schedule(server, request, observer).catch(async (error: unknown) => {
-      Logger.write(
+      logger.write(
         LogLevel.error,
         `sync_failed operation=request server=${Logger.field(server)} ${Logger.failure(error)}`,
       );

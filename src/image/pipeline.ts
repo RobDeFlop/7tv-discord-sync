@@ -1,6 +1,6 @@
 import sharp, { type Metadata, type Region, type Sharp } from "sharp";
 import { SquareCropWindow, type EmoteFraming } from "../domain/index.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import { DiscordPort, type ImageResult } from "../ports/index.ts";
 
 export interface PrepareOptions {
@@ -71,7 +71,7 @@ export class ImagePipeline {
         cropWindow,
       };
     } catch (error) {
-      Logger.write(
+      logger.write(
         LogLevel.warn,
         `image_prepare_failed operation=${operation} ${Logger.failure(error)}`,
       );

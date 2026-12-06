@@ -1,7 +1,7 @@
 import type { SyncCore, Command } from "../core/index.ts";
 import { DomainError, type ServerId } from "../domain/index.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import type { SlashReply, SlashRequest } from "./slash-request.ts";
 
 export interface SlashOption {
@@ -53,7 +53,7 @@ export abstract class SlashCommand {
     } catch (err) {
       if (err instanceof SlashOptionError) {
         // Discord enforces required options and choices, so this points to stale command registration or a wrong option name.
-        Logger.write(
+        logger.write(
           LogLevel.warn,
           `slash_option_rejected command=${Logger.field(this.path)} server=${Logger.field(server)} reason=${Logger.field(err.message)}`,
         );
@@ -61,7 +61,7 @@ export abstract class SlashCommand {
       }
       if (err instanceof DomainError)
         return request.reply({ kind: "embed", embed: FeedbackRouter.card([err.toFeedback()]) });
-      Logger.write(
+      logger.write(
         LogLevel.error,
         `slash_command_failed operation=run_command command=${Logger.field(this.path)} server=${Logger.field(server)} ${Logger.failure(err)}`,
       );

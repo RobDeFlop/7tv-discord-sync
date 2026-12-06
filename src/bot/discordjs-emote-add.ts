@@ -17,7 +17,7 @@ import {
   type ModalSubmitInteraction,
 } from "discord.js";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
-import { EmbedStyle } from "./embed-style.ts";
+import { embedCard } from "./embed-style.ts";
 import type { ServerId } from "../domain/index.ts";
 import {
   EmoteAddInteraction,
@@ -102,7 +102,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     }
     fields.push({ name: "7TV emote", value: `[Open on 7TV](${preview.emoteUrl})`, inline: true });
     // The title links to 7TV as well; the field keeps the link in the text fallback.
-    const embed = EmbedStyle.card({
+    const embed = embedCard({
       tone: blocked ? "error" : "info",
       icon: blocked ? undefined : "➕",
       title: blocked

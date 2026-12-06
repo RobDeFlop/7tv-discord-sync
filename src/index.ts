@@ -1,6 +1,6 @@
 import { Application } from "./bot/application.ts";
 import { Config, MissingConfigError } from "./config.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { Logger, logger, LogLevel } from "./logger.ts";
 
 let operation = "read_config";
 try {
@@ -10,7 +10,7 @@ try {
 } catch (error) {
   const configFields =
     error instanceof MissingConfigError ? ` missing=${error.variables.join(",")}` : "";
-  Logger.write(
+  logger.write(
     LogLevel.error,
     `startup_failed operation=${operation} ${Logger.failure(error)}${configFields}`,
   );

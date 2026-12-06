@@ -1,5 +1,5 @@
 import type { APIEmbed } from "discord.js";
-import { EmbedStyle } from "./embed-style.ts";
+import { clipText } from "./embed-style.ts";
 
 /** Keep the same outcome-first reading order in channels that cannot show embeds. */
 export class DetailedSlashReply {
@@ -19,6 +19,6 @@ export class DetailedSlashReply {
     const sections = [title, this.embed.url, this.embed.description, ...fields]
       .filter(Boolean)
       .join("\n\n");
-    return EmbedStyle.clip(sections, DetailedSlashReply.MAX_MESSAGE);
+    return clipText(sections, DetailedSlashReply.MAX_MESSAGE);
   }
 }

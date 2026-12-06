@@ -1,16 +1,16 @@
 import type { APIEmbed } from "discord.js";
 import type { RequestedEmoteProposal, SyncCore } from "../core/index.ts";
 import {
-  EmoteNamer,
+  isValidEmoteName,
   type CropNudge,
   type EmoteFraming,
   type FeedbackMessage,
   type ServerId,
 } from "../domain/index.ts";
 import type { EmoteAddInteraction } from "./emote-add-interaction.ts";
-import { EmbedStyle } from "./embed-style.ts";
+import { embedCard } from "./embed-style.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import { DiscordPort } from "../ports/index.ts";
 import type {
   EmoteAddPreview,
@@ -119,7 +119,7 @@ export class EmoteAddPreviews {
     if (action.kind === "cancel") {
       this.claim(previewId, pending);
       return request.reply(
-        EmbedStyle.card({
+        embedCard({
           tone: "neutral",
           title: "Cancelled",
           description: "No emote was added.",
@@ -131,7 +131,7 @@ export class EmoteAddPreviews {
     if ((proposal.kind === "replace") !== (action.kind === "replace"))
       return request.reply(EmoteAddPreviews.inactive());
     if (action.kind === "name") return request.showNameForm(proposal.emote.name);
-    if (action.kind === "submit" && !EmoteNamer.isValid(action.name)) {
+    if (action.kind === "submit" && !isValidEmoteName(action.name)) {
       return request.reply(
         FeedbackRouter.refusal(
           "Use 2–32 characters: only letters (A–Z), numbers, and underscores. Click **Choose name** on the preview to try again.",
@@ -151,7 +151,7 @@ export class EmoteAddPreviews {
     } catch (error) {
       const server = Logger.field(session.serverId);
       const command = Logger.field(session.commandPath);
-      Logger.write(
+      logger.write(
         LogLevel.error,
         `emote_confirmation_failed operation=apply_requested_emote server=${server} command=${command} ${Logger.failure(error)}`,
       );
@@ -204,7 +204,7 @@ export class EmoteAddPreviews {
           ? session.fullFrame
           : await this.core.prepareEmoteCrop(session.serverId, session.fullFrame.emote, framing);
     } catch (error) {
-      Logger.write(
+      logger.write(
         LogLevel.error,
         `emote_crop_failed operation=prepare_preview server=${Logger.field(session.serverId)} ${Logger.failure(error)}`,
       );

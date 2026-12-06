@@ -7,7 +7,7 @@ import { ImagePipeline } from "../image/pipeline.ts";
 import { DiscordBot } from "./discordjs-bot.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import { SlashCommandRegistry } from "./slash-command-registry.ts";
 
 /** Wires the production adapters from the config into the sync core and the bot surface. */
@@ -27,7 +27,7 @@ export class Application {
       new DiscordJsAdapter(client),
       this.store,
       (server, operation, error) => {
-        Logger.write(
+        logger.write(
           LogLevel.error,
           `sync_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`,
         );
@@ -50,7 +50,7 @@ export class Application {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.once(signal, () => {
         void this.stop().catch((error: unknown) => {
-          Logger.write(
+          logger.write(
             LogLevel.error,
             `shutdown_failed operation=stop_application signal=${signal} ${Logger.failure(error)}`,
           );

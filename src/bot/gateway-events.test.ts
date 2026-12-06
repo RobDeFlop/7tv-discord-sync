@@ -6,7 +6,7 @@ import type { ServerId } from "../domain/index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import { FakeLogChannel, FakeServers } from "../testing/bot-fakes.ts";
 import { defined } from "../testing/assert.ts";
 
@@ -18,7 +18,7 @@ function setup() {
   const sevenTv = new FakeSevenTv();
   const store = new FakeStore();
   const core = new SyncCore(sevenTv, discord, store, (server, operation, error) => {
-    Logger.write(
+    logger.write(
       LogLevel.error,
       `sync_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`,
     );

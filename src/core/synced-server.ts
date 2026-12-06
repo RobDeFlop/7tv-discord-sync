@@ -1,5 +1,5 @@
 import {
-  EmoteNamer,
+  uniqueEmoteName,
   ManagedEmote,
   ServerQuotas,
   type Change,
@@ -11,7 +11,7 @@ import {
   type ServerState,
   type SlotOccupant,
 } from "../domain/index.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import type { DiscordPort } from "../ports/index.ts";
 
 import type { SyncReport } from "./sync-report.ts";
@@ -131,7 +131,7 @@ export class SyncedServer {
     report: SyncReport,
   ): Promise<ReplaceOutcome> {
     const { name, image, identity } = replacement;
-    const stagingName = EmoteNamer.unique("crop_preview", this.emojiNames()).name;
+    const stagingName = uniqueEmoteName("crop_preview", this.emojiNames()).name;
     const staged = await this.upload(stagingName, image);
     try {
       await this.removeManaged(original, report, "replaced");
@@ -139,7 +139,7 @@ export class SyncedServer {
       try {
         await this.erase(staged);
       } catch (cleanupCause) {
-        Logger.write(
+        logger.write(
           LogLevel.warn,
           `replacement_orphaned server=${Logger.field(this.id)} emoji=${Logger.field(staged.id)}`,
         );

@@ -1,8 +1,18 @@
 import type { APIEmbed, APIEmbedField } from "discord.js";
 import type { SyncCore, SyncObserver, SyncUpdate } from "../core/index.ts";
 import type { Change, FeedbackMessage, ServerId, SyncResult } from "../domain/index.ts";
-import { EmbedStyle, type EmbedCard } from "./embed-style.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import {
+  EMBED_MAX_DESCRIPTION,
+  EMBED_MAX_TOTAL,
+  embedCard,
+  embedOverhead,
+  embedTone,
+  feedbackLine,
+  joinLines,
+  relativeTime,
+  type EmbedCard,
+} from "./embed-style.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import type { SlashRequest } from "./slash-request.ts";
 
 /** Where background sync feedback is posted. */
@@ -30,12 +40,12 @@ export class FeedbackRouter {
   /** Feedback as plain lines, for a field inside another card. */
   public static format(feedback: ReadonlyArray<FeedbackMessage>): string {
     if (feedback.length === 0) return "Done.";
-    return feedback.map((message) => EmbedStyle.line(message)).join("\n");
+    return feedback.map((message) => feedbackLine(message)).join("\n");
   }
 
   /** One command's result; the most severe message sets the colour and title. */
   public static card(feedback: ReadonlyArray<FeedbackMessage>): APIEmbed {
-    const tone = EmbedStyle.tone(feedback);
+    const tone = embedTone(feedback);
     const title =
       tone === "error"
         ? "Couldn't complete that"
@@ -88,7 +98,7 @@ export class FeedbackRouter {
           await recipient.editOriginal(FeedbackRouter.syncCard(update, true, setting));
           return;
         } catch (error) {
-          Logger.write(
+          logger.write(
             LogLevel.error,
             `sync_reply_edit_failed operation=edit_original server=${Logger.field(server)} ${Logger.failure(error)}`,
           );
@@ -120,7 +130,7 @@ export class FeedbackRouter {
       // Log posts are read later, so they carry when the sync happened; private replies already show it.
       await this.logChannel.send(channelId, [{ ...embed, timestamp: new Date().toISOString() }]);
     } catch (error) {
-      Logger.write(
+      logger.write(
         LogLevel.error,
         `feedback_delivery_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`,
       );
@@ -158,7 +168,7 @@ export class FeedbackRouter {
       );
     }
     if (update.kind === "paused") {
-      const resume = `Resuming ${EmbedStyle.relativeTime(update.retryAt)}.`;
+      const resume = `Resuming ${relativeTime(update.retryAt)}.`;
       const lead = summarize ? `${count} so far. ${resume}` : resume;
       return FeedbackRouter.compose(
         { tone: "warning", icon: "⏸️", title: "Sync paused" },
@@ -167,7 +177,7 @@ export class FeedbackRouter {
         [lead],
       );
     }
-    const tone = EmbedStyle.tone(feedback);
+    const tone = embedTone(feedback);
     const title = tone === "warning" ? "Sync finished with warnings" : "Sync complete";
     // "Up to date" would contradict warnings about emotes that were skipped.
     const empty = tone === "success" ? "Everything is already up to date." : "No emoji changes.";
@@ -196,7 +206,7 @@ export class FeedbackRouter {
       .filter(([, items]) => items.length > 0)
       .map(([name, items, separator]) => ({
         name: `${name} (${items.length})`,
-        value: EmbedStyle.lines(items, FeedbackRouter.MAX_CHANGE_LIST, separator),
+        value: joinLines(items, FeedbackRouter.MAX_CHANGE_LIST, separator),
         inline: separator !== "\n",
       }));
   }
@@ -215,20 +225,17 @@ export class FeedbackRouter {
     const groups = levels.map((level) =>
       feedback
         .filter((message) => message.level === level)
-        .map((message) => (levels.length > 1 ? EmbedStyle.line(message) : message.text)),
+        .map((message) => (levels.length > 1 ? feedbackLine(message) : message.text)),
     );
     const intro = lead.join("\n");
     const available =
-      Math.min(
-        EmbedStyle.MAX_DESCRIPTION,
-        EmbedStyle.MAX_TOTAL - EmbedStyle.overhead(heading.title, fields),
-      ) -
+      Math.min(EMBED_MAX_DESCRIPTION, EMBED_MAX_TOTAL - embedOverhead(heading.title, fields)) -
       intro.length -
       2 -
       groups.length;
     const share = Math.floor(available / Math.max(1, groups.length));
-    const body = groups.map((lines) => EmbedStyle.lines(lines, share)).join("\n");
+    const body = groups.map((lines) => joinLines(lines, share)).join("\n");
     const description = [intro, body].filter(Boolean).join("\n\n");
-    return EmbedStyle.card({ ...heading, description, fields });
+    return embedCard({ ...heading, description, fields });
   }
 }

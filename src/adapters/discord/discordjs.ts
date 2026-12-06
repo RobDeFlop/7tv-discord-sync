@@ -6,7 +6,7 @@ import {
   type Guild,
 } from "discord.js";
 import type { DiscordEmoji, EmojiImage, ServerId } from "../../domain/index.ts";
-import { Logger, LogLevel } from "../../logger.ts";
+import { logger, Logger, LogLevel } from "../../logger.ts";
 import { DiscordAdapter } from "./discord-adapter.ts";
 import { GuildGateway, GuildProvider } from "./guild-gateway.ts";
 import { RateLimitError, WriteQueue } from "./write-queue.ts";
@@ -41,9 +41,9 @@ export class DiscordJsGuild extends GuildGateway {
       const url = this.guild.client.rest.cdn.emoji(id, { extension: animated ? "gif" : "png" });
       const response = await this.http(url, { redirect: "error" });
       if (response.ok) return { bytes: new Uint8Array(await response.arrayBuffer()), animated };
-      Logger.write(LogLevel.warn, `discord_image_unavailable ${fields} status=${response.status}`);
+      logger.write(LogLevel.warn, `discord_image_unavailable ${fields} status=${response.status}`);
     } catch (error) {
-      Logger.write(LogLevel.warn, `discord_image_unavailable ${fields} ${Logger.failure(error)}`);
+      logger.write(LogLevel.warn, `discord_image_unavailable ${fields} ${Logger.failure(error)}`);
     }
     return null;
   }

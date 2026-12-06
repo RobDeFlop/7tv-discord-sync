@@ -1,5 +1,5 @@
 import type { ManagedEmote, ServerId, SevenTvUserId } from "../../domain/index.ts";
-import { Logger, LogLevel } from "../../logger.ts";
+import { logger, Logger, LogLevel } from "../../logger.ts";
 import type { SevenTvPort } from "../../ports/index.ts";
 import type { SyncReport } from "../sync-report.ts";
 import type { SyncedServer } from "../synced-server.ts";
@@ -55,12 +55,12 @@ export class RemoveEmoteCommand extends Command {
               ? this.sourceSetWarning()
               : null;
         }
-        Logger.write(
+        logger.write(
           LogLevel.warn,
           `source_set_check_failed operation=${operation} ${fields} reason=not_found`,
         );
       } catch (error) {
-        Logger.write(
+        logger.write(
           LogLevel.warn,
           `source_set_check_failed operation=${operation} ${fields} ${Logger.failure(error)}`,
         );

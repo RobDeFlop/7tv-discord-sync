@@ -10,11 +10,21 @@ import {
   type TrendingPeriod,
 } from "../../domain/index.ts";
 import type { ImagePipeline } from "../../image/pipeline.ts";
-import { Logger, LogLevel } from "../../logger.ts";
+import { logger, Logger, LogLevel } from "../../logger.ts";
 import { SevenTvPort, type ImageResult } from "../../ports/index.ts";
 import { EventApiClient, WebSocketEventSocket, type Dispatch, type EventSocket } from "./events.ts";
 import { SevenTvLink } from "./links.ts";
-import { SevenTvMapper, type ApiEmote } from "./mapping.ts";
+import {
+  isApiEmote,
+  isApiSet,
+  isApiUser,
+  mapEmote,
+  mapSet,
+  mapUser,
+  parseSearchPage,
+  sourceUrl,
+  type ApiEmote,
+} from "./mapping.ts";
 
 const API = "https://7tv.io/v3";
 const SEARCH_PAGE_SIZE = 100;
@@ -75,11 +85,9 @@ export class SevenTvAdapter extends SevenTvPort {
   public async resolveEmoteLink(link: string): Promise<SevenTvEmote> {
     const parsed = SevenTvLink.parse(link);
     if (!parsed?.canBe("emote")) throw new InvalidLinkError("emote");
-    const emote = await this.getJson(`${API}/emotes/${parsed.id}`, (value) =>
-      SevenTvMapper.isEmote(value),
-    );
+    const emote = await this.getJson(`${API}/emotes/${parsed.id}`, (value) => isApiEmote(value));
     if (!emote) throw new InvalidLinkError("emote");
-    return SevenTvMapper.emote(emote);
+    return mapEmote(emote);
   }
 
   public async resolveUserLink(link: string): Promise<SevenTvUser> {
@@ -91,19 +99,17 @@ export class SevenTvAdapter extends SevenTvPort {
   }
 
   public async getUser(id: SevenTvUserId): Promise<SevenTvUser | null> {
-    const raw = await this.getJson(`${API}/users/${id}`, (value) => SevenTvMapper.isUser(value));
+    const raw = await this.getJson(`${API}/users/${id}`, (value) => isApiUser(value));
     if (!raw) return null;
-    const user = SevenTvMapper.user(raw);
+    const user = mapUser(raw);
     this.watchUser(user);
     return user;
   }
 
   public async getSet(id: SevenTvSetId): Promise<SevenTvEmoteSet | null> {
-    const raw = await this.getJson(`${API}/emote-sets/${id}`, (value) =>
-      SevenTvMapper.isSet(value),
-    );
+    const raw = await this.getJson(`${API}/emote-sets/${id}`, (value) => isApiSet(value));
     if (!raw) return null;
-    const set = SevenTvMapper.set(raw);
+    const set = mapSet(raw);
     this.watchSet(set);
     return set;
   }
@@ -113,7 +119,7 @@ export class SevenTvAdapter extends SevenTvPort {
     for (let page = 1; out.length < limit; page++) {
       const size = Math.min(SEARCH_PAGE_SIZE, limit - out.length);
       const { items } = await this.searchPage("", CATEGORY[period], false, page, size);
-      out.push(...items.map((e) => SevenTvMapper.emote(e)));
+      out.push(...items.map((e) => mapEmote(e)));
       if (items.length < size) break;
     }
     return out.slice(0, limit);
@@ -129,7 +135,7 @@ export class SevenTvAdapter extends SevenTvPort {
         SEARCH_PAGE_SIZE,
       );
       const match = items.find((item) => this.matchesExactName(item.name, name));
-      if (match) return SevenTvMapper.emote(match);
+      if (match) return mapEmote(match);
       if (items.length < SEARCH_PAGE_SIZE || page * SEARCH_PAGE_SIZE >= count) return null;
     }
   }
@@ -170,7 +176,7 @@ export class SevenTvAdapter extends SevenTvPort {
       status = res.status;
       if (!res.ok) throw new SevenTvSearchError("7TV search returned an HTTP error", status);
       const json: unknown = await res.json();
-      const result = SevenTvMapper.searchPage(json);
+      const result = parseSearchPage(json);
       if (!result) throw new SevenTvSearchError("7TV search returned an invalid result");
       return result;
     } catch (cause) {
@@ -178,7 +184,7 @@ export class SevenTvAdapter extends SevenTvPort {
         cause instanceof SevenTvSearchError
           ? cause
           : new SevenTvSearchError("7TV search failed", status, { cause });
-      Logger.write(
+      logger.write(
         LogLevel.warn,
         `seventv_search_failed operation=${nameOnly ? "exact_name" : "trending"} page=${page} ${Logger.failure(error)}`,
       );
@@ -189,13 +195,13 @@ export class SevenTvAdapter extends SevenTvPort {
   public async downloadImage(id: SevenTvEmoteId, framing?: EmoteFraming): Promise<ImageResult> {
     let emote: ApiEmote | null;
     try {
-      emote = await this.getJson(`${API}/emotes/${id}`, (value) => SevenTvMapper.isEmote(value));
+      emote = await this.getJson(`${API}/emotes/${id}`, (value) => isApiEmote(value));
     } catch (error) {
       const retryable = !(error instanceof InvalidSevenTvPayloadError);
       return SevenTvAdapter.imageUnavailable(id, "lookup_emote", Logger.failure(error), retryable);
     }
     if (!emote) return SevenTvAdapter.imageUnavailable(id, "lookup_emote", "reason=not_found");
-    const url = SevenTvMapper.sourceUrl(emote);
+    const url = sourceUrl(emote);
     if (!url)
       return SevenTvAdapter.imageUnavailable(id, "select_source", "reason=no_supported_file");
     let operation = "download_cdn";
@@ -224,7 +230,7 @@ export class SevenTvAdapter extends SevenTvPort {
     details: string,
     retryable = false,
   ): ImageResult {
-    Logger.write(
+    logger.write(
       LogLevel.warn,
       `seventv_image_unavailable operation=${operation} emote=${Logger.field(id)} retryable=${retryable} ${details}`,
     );
@@ -243,10 +249,10 @@ export class SevenTvAdapter extends SevenTvPort {
   public async pollOnce(): Promise<void> {
     for (const [id, before] of [...this.watchedUsers]) {
       const raw = await this.pollJson("get_user", id, `${API}/users/${id}`, (value) =>
-        SevenTvMapper.isUser(value),
+        isApiUser(value),
       );
       if (!raw) continue;
-      const user = SevenTvMapper.user(raw);
+      const user = mapUser(raw);
       if (before === undefined) this.watchedUsers.set(id, user.activeSetId);
       else if (user.activeSetId !== before) {
         this.watchedUsers.set(id, user.activeSetId);
@@ -255,10 +261,10 @@ export class SevenTvAdapter extends SevenTvPort {
     }
     for (const [id, before] of [...this.watchedSets]) {
       const raw = await this.pollJson("get_set", id, `${API}/emote-sets/${id}`, (value) =>
-        SevenTvMapper.isSet(value),
+        isApiSet(value),
       );
       if (!raw) continue;
-      const sig = SevenTvAdapter.signature(SevenTvMapper.set(raw));
+      const sig = SevenTvAdapter.signature(mapSet(raw));
       if (before === "") this.watchedSets.set(id, sig);
       else if (sig !== before) {
         this.watchedSets.set(id, sig);
@@ -276,10 +282,10 @@ export class SevenTvAdapter extends SevenTvPort {
     const fields = `operation=${operation} object=${Logger.field(id)}`;
     try {
       const result = await this.getJson(url, valid);
-      if (!result) Logger.write(LogLevel.warn, `seventv_poll_failed ${fields} reason=not_found`);
+      if (!result) logger.write(LogLevel.warn, `seventv_poll_failed ${fields} reason=not_found`);
       return result;
     } catch (error) {
-      Logger.write(LogLevel.warn, `seventv_poll_failed ${fields} ${Logger.failure(error)}`);
+      logger.write(LogLevel.warn, `seventv_poll_failed ${fields} ${Logger.failure(error)}`);
       return null;
     }
   }
@@ -307,7 +313,7 @@ export class SevenTvAdapter extends SevenTvPort {
     if (interval > 0) {
       this.pollTimer = setInterval(() => {
         void this.pollOnce().catch((error: unknown) =>
-          Logger.write(
+          logger.write(
             LogLevel.error,
             `seventv_poll_failed operation=poll_round ${Logger.failure(error)}`,
           ),

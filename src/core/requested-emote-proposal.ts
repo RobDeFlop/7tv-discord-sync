@@ -2,7 +2,7 @@ import {
   EmoteAddCropUnavailableError,
   EmoteAddNameConflictError,
   EmoteAddPromotionUnavailableError,
-  EmoteNamer,
+  uniqueEmoteName,
   QuotaFullError,
   ServerQuotas,
   type DiscordEmoji,
@@ -14,7 +14,7 @@ import {
   type SevenTvEmote,
   type SquareCropWindow,
 } from "../domain/index.ts";
-import { Logger, LogLevel } from "../logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import { DiscordPort, RateLimitError, type ImageResult, type SevenTvPort } from "../ports/index.ts";
 import { SlotAcquisition } from "./slot-acquisition.ts";
 import type { SyncReport } from "./sync-report.ts";
@@ -95,7 +95,7 @@ export class RequestedEmoteProposals {
       .downloadImage(emote.id, framing)
       .catch((error: unknown): ImageResult => {
         if (!existing) throw error;
-        Logger.write(
+        logger.write(
           LogLevel.warn,
           `emote_image_fallback operation=prepare_preview server=${Logger.field(synced.id)} emote=${Logger.field(emote.id)} ${Logger.failure(error)}`,
         );
@@ -299,7 +299,7 @@ export class RequestedEmoteProposals {
     );
     const emoji = synced.emojiOf(original);
     RequestedEmoteProposals.requireName(emoji, name);
-    if (EmoteNamer.unique(name, synced.emojiNamesExcept(originalId)).suffixed)
+    if (uniqueEmoteName(name, synced.emojiNamesExcept(originalId)).suffixed)
       throw EmoteAddNameConflictError.taken(name);
     const plan = await RequestedEmoteProposals.replacementPlan(synced, original, image);
     const identity = {
@@ -439,7 +439,7 @@ export class RequestedEmoteProposals {
   }
 
   private static logFailure(synced: SyncedServer, operation: string, cause: unknown): void {
-    Logger.write(
+    logger.write(
       LogLevel.warn,
       `emote_replace_failed server=${Logger.field(synced.id)} operation=${operation} ${Logger.failure(cause)}`,
     );

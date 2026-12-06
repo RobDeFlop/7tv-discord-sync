@@ -3,7 +3,7 @@ import {
   DomainError,
   EmoteAddNameConflictError,
   EmoteAddSlotChangedError,
-  EmoteNamer,
+  uniqueEmoteName,
   type ManagedEmote,
   ServerQuotas,
   type DiscordEmojiId,
@@ -191,7 +191,7 @@ export class SlotAcquisition {
   }
 
   private static placementName(synced: SyncedServer, wanted: string, ignore?: DiscordEmojiId) {
-    return EmoteNamer.unique(
+    return uniqueEmoteName(
       wanted,
       ignore === undefined ? synced.emojiNames() : synced.emojiNamesExcept(ignore),
     );

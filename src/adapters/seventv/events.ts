@@ -1,4 +1,4 @@
-import { Logger, LogLevel } from "../../logger.ts";
+import { logger, Logger, LogLevel } from "../../logger.ts";
 
 /** The slice of a WebSocket the EventAPI client uses. */
 export abstract class EventSocket {
@@ -273,7 +273,7 @@ export class EventApiClient {
     const previous = this.lastLog.get(operation);
     if (previous !== undefined && now - previous < 60_000) return;
     this.lastLog.set(operation, now);
-    Logger.write(LogLevel.warn, `${event} operation=${operation} ${details}`);
+    logger.write(LogLevel.warn, `${event} operation=${operation} ${details}`);
   }
 
   private scheduleReconnect(code?: number): void {

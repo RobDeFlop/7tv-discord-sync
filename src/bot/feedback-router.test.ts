@@ -73,7 +73,7 @@ test("FeedbackRouter keeps all severities visible within the combined embed text
   expect(warning).toEndWith("…");
   expect(info).toStartWith("xxx");
   expect(info).toEndWith("…");
-  expect(FeedbackRouterTest.textLength(embed)).toBeLessThanOrEqual(6000);
+  expect(textLength(embed)).toBeLessThanOrEqual(6000);
 
   await router.deliver(server, { changes: [], feedback: [{ level: "info", text: longText }] });
   expect(log.sent[1]?.embeds[0]?.description?.length).toBeLessThanOrEqual(4096);
@@ -129,7 +129,7 @@ test("a sync card groups changes by kind and fits a large sync within Discord's 
     value: "`Pog` → `Pog~1`",
     inline: false,
   });
-  expect(FeedbackRouterTest.textLength(embed)).toBeLessThanOrEqual(6000);
+  expect(textLength(embed)).toBeLessThanOrEqual(6000);
 });
 
 test("a background sync that changed nothing posts nothing", async () => {
@@ -143,17 +143,15 @@ test("a background sync that changed nothing posts nothing", async () => {
   expect(log.sent).toEqual([]);
 });
 
-class FeedbackRouterTest {
-  public static textLength(embed: APIEmbed | undefined): number {
-    const fields = (embed?.fields ?? []).reduce(
-      (total, field) => total + field.name.length + field.value.length,
-      0,
-    );
-    return (
-      (embed?.title?.length ?? 0) +
-      (embed?.description?.length ?? 0) +
-      (embed?.footer?.text.length ?? 0) +
-      fields
-    );
-  }
+function textLength(embed: APIEmbed | undefined): number {
+  const fields = (embed?.fields ?? []).reduce(
+    (total, field) => total + field.name.length + field.value.length,
+    0,
+  );
+  return (
+    (embed?.title?.length ?? 0) +
+    (embed?.description?.length ?? 0) +
+    (embed?.footer?.text.length ?? 0) +
+    fields
+  );
 }
