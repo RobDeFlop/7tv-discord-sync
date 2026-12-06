@@ -1,10 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import {
-  SyncCore,
-  UnlinkSourceSetCommand,
-} from "./index.ts";
+import { SyncCore, UnlinkSourceSetCommand } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { addRequestedEmote } from "../testing/requested-emotes.ts";
+import { defined } from "../testing/assert.ts";
 
 const S = "server-1";
 const userLink = (id: string) => `https://7tv.app/users/${id}`;
@@ -28,7 +26,8 @@ function setup(opts: { boostLevel?: number } = {}) {
   return { discord, sevenTv, store, core, names, emotes };
 }
 
-const errors = (r: { feedback: { level: string; text: string }[] }) => r.feedback.filter((f) => f.level === "error");
+const errors = (r: { feedback: { level: string; text: string }[] }) =>
+  r.feedback.filter((f) => f.level === "error");
 
 describe("link", () => {
   test("mirrors the user's active set, keeping animated and static apart", async () => {
@@ -49,7 +48,7 @@ describe("link", () => {
     const { core } = setup();
     const r = await core.linkSourceSet(S, "https://example.com/x");
     expect(errors(r).length).toBe(1);
-    expect(errors(r)[0]!.text).toContain("7TV");
+    expect(defined(errors(r)[0]).text).toContain("7TV");
     expect((await core.status(S)).linkedUserId).toBeNull();
   });
 });
@@ -76,7 +75,9 @@ describe("reconcile mirrors the Source Set", () => {
     sevenTv.setActiveSet("u1", "missing");
     const result = await core.reconcile(S);
     expect(names()).toEqual(["AA"]);
-    expect(result.feedback.some((f) => f.level === "warning" && f.text.includes("Source Set"))).toBe(true);
+    expect(
+      result.feedback.some((f) => f.level === "warning" && f.text.includes("Source Set")),
+    ).toBe(true);
     sevenTv.setActiveSet("u1", null);
     await core.reconcile(S);
     expect(names()).toEqual([]);
@@ -120,7 +121,7 @@ describe("reconcile mirrors the Source Set", () => {
     emotes(["a"]);
     sevenTv.setEmotes("setA", "Main", ["a"]);
     await core.linkSourceSet(S, userLink("u1"));
-    discord.removeEmojiByHand(S, discord.emojis(S)[0]!.id);
+    discord.removeEmojiByHand(S, defined(discord.emojis(S)[0]).id);
     await core.reconcile(S);
     expect(names()).toEqual(["AA"]);
   });
@@ -143,17 +144,20 @@ describe("emotes that do not fit", () => {
     expect(names()).not.toContain("CC");
     expect(r.feedback.some((f) => f.text.includes("BB") && f.text.includes("CC"))).toBe(true);
     const st = await core.status(S);
-    expect(st.problems.filter((p) => p.kind === "pending").map((p) => p.sevenTvEmoteId)).toEqual(["b", "c"]);
+    expect(st.problems.filter((p) => p.kind === "pending").map((p) => p.sevenTvEmoteId)).toEqual([
+      "b",
+      "c",
+    ]);
   });
 
   test("are added once slots free up, and the pending problem clears", async () => {
     const { core, discord, names } = await fullWithOneFree();
     await core.linkSourceSet(S, userLink("u1"));
-    discord.removeEmojiByHand(S, discord.emojis(S).find((e) => e.name === "hand0")!.id);
+    discord.removeEmojiByHand(S, defined(discord.emojis(S).find((e) => e.name === "hand0")).id);
     await core.reconcile(S);
     expect(names()).toContain("BB");
     expect(names()).not.toContain("CC");
-    discord.removeEmojiByHand(S, discord.emojis(S).find((e) => e.name === "hand1")!.id);
+    discord.removeEmojiByHand(S, defined(discord.emojis(S).find((e) => e.name === "hand1")).id);
     await core.reconcile(S);
     expect(names()).toContain("CC");
     expect((await core.status(S)).problems.filter((p) => p.kind === "pending")).toEqual([]);
@@ -175,13 +179,19 @@ describe("emotes that do not fit", () => {
     const failure = new Error("upload failed");
     discord.failCreatesAfter(S, 0, failure);
     await expect(core.reconcile(S)).rejects.toBe(failure);
-    expect((await core.status(S)).problems.map((problem) => problem.sevenTvEmoteId)).toEqual(["b", "c"]);
+    expect((await core.status(S)).problems.map((problem) => problem.sevenTvEmoteId)).toEqual([
+      "b",
+      "c",
+    ]);
 
     discord.allowCreates(S);
     expect((await core.reconcile(S)).feedback).toEqual([
       { level: "warning", text: "No free slot for DD; they will be added when slots free up." },
     ]);
-    expect((await core.status(S)).problems.map((problem) => problem.sevenTvEmoteId)).toEqual(["b", "d"]);
+    expect((await core.status(S)).problems.map((problem) => problem.sevenTvEmoteId)).toEqual([
+      "b",
+      "d",
+    ]);
   });
 
   test("a too-large Source Set emote is skipped with feedback", async () => {

@@ -7,7 +7,10 @@ import { Command } from "./command.ts";
 export class LinkSourceSetCommand extends Command {
   public override readonly requestsSync = true;
 
-  public constructor(private readonly link: string, private readonly sevenTv: SevenTvPort) {
+  public constructor(
+    private readonly link: string,
+    private readonly sevenTv: SevenTvPort,
+  ) {
     super();
   }
 

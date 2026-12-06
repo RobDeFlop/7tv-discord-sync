@@ -17,9 +17,15 @@ export class SevenTvLink {
     const [, path, id] = SevenTvLink.URL_RE.exec(text) ?? [];
     if (id) {
       switch (path) {
-        case "emotes": return new SevenTvLink("emote", id);
-        case "users": return new SevenTvLink("user", id);
-        case "emote-sets": return new SevenTvLink("set", id);
+        case "emotes":
+          return new SevenTvLink("emote", id);
+        case "users":
+          return new SevenTvLink("user", id);
+        case "emote-sets":
+          return new SevenTvLink("set", id);
+        default:
+          // An unknown path may still be a bare id, which the check below handles.
+          break;
       }
     }
     if (SevenTvLink.BARE_RE.test(text)) return new SevenTvLink("unknown", text);

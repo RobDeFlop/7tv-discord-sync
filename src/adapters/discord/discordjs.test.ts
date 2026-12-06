@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { GatewayIntentBits, RateLimitError as RestRateLimitError, type Guild } from "discord.js";
 import { DiscordJsAdapter, DiscordJsGuild } from "./discordjs.ts";
 import { RateLimitError } from "./write-queue.ts";
+import { noOp } from "../../testing/fakes.ts";
 
 function guildWith(emojis: Record<string, unknown>): DiscordJsGuild {
   return new DiscordJsGuild({ emojis } as unknown as Guild);
@@ -13,24 +14,33 @@ describe("DiscordJsGuild.downloadEmojiImage", () => {
   const client = DiscordJsAdapter.createClient();
   const guild = { client, id: "server" } as Guild;
 
-  test.each([false, true])("downloads the existing emoji in the matching format (animated: %s)", async (animated) => {
-    const urls: string[] = [];
-    const http = async (url: string) => {
-      urls.push(url);
-      return new Response(new Uint8Array([1, 2, 3]));
-    };
-    const adapter = new DiscordJsGuild(guild, http);
-    const image = await adapter.downloadEmojiImage({ ...created, animated });
-    expect(image).toEqual({ bytes: new Uint8Array([1, 2, 3]), animated });
-    expect(urls).toEqual([`https://cdn.discordapp.com/emojis/1.${animated ? "gif" : "png"}`]);
-  });
+  test.each([false, true])(
+    "downloads the existing emoji in the matching format (animated: %s)",
+    async (animated) => {
+      const urls: string[] = [];
+      const http = async (url: string) => {
+        urls.push(url);
+        return new Response(new Uint8Array([1, 2, 3]));
+      };
+      const adapter = new DiscordJsGuild(guild, http);
+      const image = await adapter.downloadEmojiImage({ ...created, animated });
+      expect(image).toEqual({ bytes: new Uint8Array([1, 2, 3]), animated });
+      expect(urls).toEqual([`https://cdn.discordapp.com/emojis/1.${animated ? "gif" : "png"}`]);
+    },
+  );
 
   test("returns no image when the CDN can't serve it", async () => {
     const http = async () => new Response(null, { status: 404 });
-    const logged = spyOn(console, "warn").mockImplementation(() => {});
+    const logged = spyOn(console, "warn").mockImplementation(noOp);
     try {
       expect(await new DiscordJsGuild(guild, http).downloadEmojiImage(created)).toBeNull();
-      expect(logged.mock.calls).toEqual([[expect.stringMatching(/discord_image_unavailable operation=download_cdn server=server emoji=1 status=404$/)]]);
+      expect(logged.mock.calls).toEqual([
+        [
+          expect.stringMatching(
+            /discord_image_unavailable operation=download_cdn server=server emoji=1 status=404$/,
+          ),
+        ],
+      ]);
     } finally {
       logged.mockRestore();
     }
@@ -41,7 +51,10 @@ describe("DiscordJsGuild.createEmoji", () => {
   test("uploads a static image as a PNG data URI", async () => {
     let sent: { attachment: unknown; name: string } | undefined;
     const guild = guildWith({
-      create: async (o: { attachment: unknown; name: string }) => ((sent = o), created),
+      create: async (o: { attachment: unknown; name: string }) => {
+        sent = o;
+        return created;
+      },
     });
     await guild.createEmoji("pog", { bytes: new Uint8Array([1, 2, 3]), animated: false });
     expect(sent?.attachment).toBe("data:image/png;base64,AQID");
@@ -51,7 +64,10 @@ describe("DiscordJsGuild.createEmoji", () => {
   test("uploads an animated image as a GIF data URI", async () => {
     let sent: { attachment: unknown } | undefined;
     const guild = guildWith({
-      create: async (o: { attachment: unknown }) => ((sent = o), { ...created, animated: true }),
+      create: async (o: { attachment: unknown }) => {
+        sent = o;
+        return { ...created, animated: true };
+      },
     });
     await guild.createEmoji("jam", { bytes: new Uint8Array([1, 2, 3]), animated: true });
     expect(sent?.attachment).toBe("data:image/gif;base64,AQID");
@@ -96,7 +112,9 @@ describe("DiscordJsGuild rate limits", () => {
         throw limited();
       },
     });
-    const err = await guild.createEmoji("pog", { bytes: new Uint8Array(1), animated: false }).catch((e) => e);
+    const err = await guild
+      .createEmoji("pog", { bytes: new Uint8Array(1), animated: false })
+      .catch((e) => e);
     expect(err).toBeInstanceOf(RateLimitError);
     expect(err.retryAfterMs).toBe(4200);
   });
@@ -114,10 +132,20 @@ describe("DiscordJsGuild rate limits", () => {
     expect(await guild.deleteEmoji("1").catch((e) => e)).toBeInstanceOf(RateLimitError);
   });
 
-  test.each([[0.5, 500], ["0.5", 1000], [-1, 1000], [Infinity, 1000]])(
-    "narrows a 429's Retry-After value %p before scheduling (%p ms)", async (retryAfter, retryAfterMs) => {
+  test.each([
+    [0.5, 500],
+    ["0.5", 1000],
+    [-1, 1000],
+    [Infinity, 1000],
+  ])(
+    "narrows a 429's Retry-After value %p before scheduling (%p ms)",
+    async (retryAfter, retryAfterMs) => {
       const cause = { status: 429, retryAfter };
-      const guild = guildWith({ delete: async () => { throw cause; } });
+      const guild = guildWith({
+        delete: async () => {
+          throw cause;
+        },
+      });
       await expect(guild.deleteEmoji("1")).rejects.toMatchObject({ retryAfterMs, cause });
     },
   );

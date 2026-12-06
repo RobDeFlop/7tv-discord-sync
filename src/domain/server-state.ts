@@ -119,7 +119,8 @@ export class ServerState {
 
   public removeManagedEmote(emote: ManagedEmote): void {
     this.managed = this.managed.filter((m) => m !== emote);
-    if (emote.tier === "requested") this.requested = this.requested.filter((r) => r.sevenTvEmoteId !== emote.sevenTvEmoteId);
+    if (emote.tier === "requested")
+      this.requested = this.requested.filter((r) => r.sevenTvEmoteId !== emote.sevenTvEmoteId);
   }
 
   /**
@@ -130,14 +131,17 @@ export class ServerState {
   public unlinkSource(keepAsReserved: boolean): ManagedEmote[] {
     const released = this.managedOfTier("source");
     this.managed = this.managed.filter((m) => m.tier !== "source");
-    if (keepAsReserved) this.reserved.push(...released.map((m) => new ReservedSlot(m.discordEmojiId, m.quota)));
+    if (keepAsReserved)
+      this.reserved.push(...released.map((m) => new ReservedSlot(m.discordEmojiId, m.quota)));
     this.linkedUser = null;
     this.problemLedger.sourceUnlinked();
     return released;
   }
 
   public addRequestedEmote(request: RequestedEmote): void {
-    const index = this.requested.findIndex((previous) => previous.sevenTvEmoteId === request.sevenTvEmoteId);
+    const index = this.requested.findIndex(
+      (previous) => previous.sevenTvEmoteId === request.sevenTvEmoteId,
+    );
     const copy = structuredClone(request);
     if (index === -1) this.requested.push(copy);
     else this.requested[index] = copy;
@@ -146,14 +150,18 @@ export class ServerState {
   /** A Managed Emote now also stands for an explicit request: record it as one, keeping its framing. */
   public promoteToRequested(emote: ManagedEmote, requestedName: string | undefined): void {
     emote.promoteTo("requested");
-    this.addRequestedEmote({ ...this.findRequested(emote.sevenTvEmoteId), sevenTvEmoteId: emote.sevenTvEmoteId, requestedName });
+    this.addRequestedEmote({
+      ...this.findRequested(emote.sevenTvEmoteId),
+      sevenTvEmoteId: emote.sevenTvEmoteId,
+      requestedName,
+    });
   }
 
   public linkUser(userId: SevenTvUserId): void {
     this.linkedUser = userId;
   }
 
-  /** Turn Trending Fill on or off; without a period the current one is kept. */
+  /** Without a period the current one is kept. */
   public setTrending(enabled: boolean, period?: TrendingPeriod): void {
     this.trendingSettings = { enabled, period: period ?? this.trendingSettings.period };
   }

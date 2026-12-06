@@ -1,6 +1,6 @@
 import type { DiscordEmoji, EmojiImage, ServerId } from "../../domain/index.ts";
 
-/** The slice of one Discord guild the adapter uses. Rate limits surface as RateLimitError. */
+/** Rate limits surface as RateLimitError. */
 export abstract class GuildGateway {
   public abstract get premiumTier(): number;
   public abstract canManageExpressions(): Promise<boolean>;
@@ -11,7 +11,6 @@ export abstract class GuildGateway {
   public abstract deleteEmoji(id: string): Promise<void>;
 }
 
-/** Finds the gateway for a Server. */
 export abstract class GuildProvider {
   public abstract getGuild(server: ServerId): Promise<GuildGateway>;
 }

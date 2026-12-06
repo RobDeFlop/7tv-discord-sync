@@ -1,3 +1,4 @@
+import { constants } from "node:http2";
 import {
   Client,
   GatewayIntentBits,
@@ -6,7 +7,8 @@ import {
   type Guild,
 } from "discord.js";
 import type { DiscordEmoji, EmojiImage, ServerId } from "../../domain/index.ts";
-import { Logger, LogLevel } from "../../logger.ts";
+import { MAX_TIMER_DELAY_MS, MS_PER_SECOND } from "../../time.ts";
+import { logger, Logger, LogLevel } from "../../logger.ts";
 import { DiscordAdapter } from "./discord-adapter.ts";
 import { GuildGateway, GuildProvider } from "./guild-gateway.ts";
 import { RateLimitError, WriteQueue } from "./write-queue.ts";
@@ -41,9 +43,9 @@ export class DiscordJsGuild extends GuildGateway {
       const url = this.guild.client.rest.cdn.emoji(id, { extension: animated ? "gif" : "png" });
       const response = await this.http(url, { redirect: "error" });
       if (response.ok) return { bytes: new Uint8Array(await response.arrayBuffer()), animated };
-      Logger.write(LogLevel.warn, `discord_image_unavailable ${fields} status=${response.status}`);
+      logger.write(LogLevel.Warn, `discord_image_unavailable ${fields} status=${response.status}`);
     } catch (error) {
-      Logger.write(LogLevel.warn, `discord_image_unavailable ${fields} ${Logger.failure(error)}`);
+      logger.write(LogLevel.Warn, `discord_image_unavailable ${fields} ${Logger.failure(error)}`);
     }
     return null;
   }
@@ -51,7 +53,9 @@ export class DiscordJsGuild extends GuildGateway {
   public createEmoji(name: string, image: EmojiImage): Promise<DiscordEmoji> {
     // A data URI carries the real mime type; discord.js would label a raw Buffer image/jpg.
     return DiscordJsGuild.mapRateLimit(async () =>
-      DiscordJsGuild.toEmoji(await this.guild.emojis.create({ attachment: DiscordJsGuild.toDataUri(image), name })),
+      DiscordJsGuild.toEmoji(
+        await this.guild.emojis.create({ attachment: DiscordJsGuild.toDataUri(image), name }),
+      ),
     );
   }
 
@@ -68,18 +72,31 @@ export class DiscordJsGuild extends GuildGateway {
     return `data:${mime};base64,${Buffer.from(image.bytes).toString("base64")}`;
   }
 
-  private static toEmoji(e: { id: string; name: string | null; animated: boolean | null }): DiscordEmoji {
+  private static toEmoji(e: {
+    id: string;
+    name: string | null;
+    animated: boolean | null;
+  }): DiscordEmoji {
     return { id: e.id, name: e.name ?? "", animated: e.animated ?? false };
   }
+
+  /** Used when a 429 names no usable wait, so the retry does not hit Discord immediately. */
+  private static readonly FALLBACK_RETRY_DELAY_MS = 1000;
 
   private static async mapRateLimit<T>(call: () => Promise<T>): Promise<T> {
     try {
       return await call();
     } catch (error) {
-      if (error instanceof RestRateLimitError) throw new RateLimitError(DiscordJsGuild.retryDelay(error.timeToReset), { cause: error });
-      if (error !== null && typeof error === "object" && "status" in error && error.status === 429) {
+      if (error instanceof RestRateLimitError)
+        throw new RateLimitError(DiscordJsGuild.retryDelay(error.timeToReset), { cause: error });
+      if (
+        error !== null &&
+        typeof error === "object" &&
+        "status" in error &&
+        error.status === constants.HTTP_STATUS_TOO_MANY_REQUESTS
+      ) {
         const seconds = "retryAfter" in error ? error.retryAfter : undefined;
-        const ms = typeof seconds === "number" ? seconds * 1000 : undefined;
+        const ms = typeof seconds === "number" ? seconds * MS_PER_SECOND : undefined;
         throw new RateLimitError(DiscordJsGuild.retryDelay(ms), { cause: error });
       }
       throw error;
@@ -87,7 +104,9 @@ export class DiscordJsGuild extends GuildGateway {
   }
 
   private static retryDelay(ms: number | undefined): number {
-    return ms !== undefined && ms >= 0 && ms <= 2_147_483_647 ? ms : 1000;
+    return ms !== undefined && ms >= 0 && ms <= MAX_TIMER_DELAY_MS
+      ? ms
+      : DiscordJsGuild.FALLBACK_RETRY_DELAY_MS;
   }
 }
 
@@ -101,7 +120,6 @@ class DiscordJsGuildProvider extends GuildProvider {
   }
 }
 
-/** Production adapter over a logged-in discord.js Client. */
 export class DiscordJsAdapter extends DiscordAdapter {
   public constructor(client: Client, queue: WriteQueue = new WriteQueue()) {
     super(new DiscordJsGuildProvider(client), queue);

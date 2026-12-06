@@ -7,10 +7,9 @@ import { ImagePipeline } from "../image/pipeline.ts";
 import { DiscordBot } from "./discordjs-bot.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import { SlashCommandRegistry } from "./slash-command-registry.ts";
 
-/** Wires the production adapters from the config into the sync core and the bot surface. */
 export class Application {
   private readonly store: PostgresStore;
   private readonly bot: DiscordBot;
@@ -22,14 +21,26 @@ export class Application {
     const client = DiscordJsAdapter.createClient();
     this.store = new PostgresStore(config.databaseUrl);
     const sevenTv = new SevenTvAdapter(new ImagePipeline());
-    this.core = new SyncCore(sevenTv, new DiscordJsAdapter(client), this.store, (server, operation, error) => {
-      Logger.write(LogLevel.error, `sync_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`);
-    });
+    this.core = new SyncCore(
+      sevenTv,
+      new DiscordJsAdapter(client),
+      this.store,
+      (server, operation, error) => {
+        logger.write(
+          LogLevel.Error,
+          `sync_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`,
+        );
+      },
+    );
     const logChannel = DiscordBot.logChannel(client);
     const feedback = new FeedbackRouter(this.core, logChannel);
     this.events = new GatewayEvents(this.core, feedback, DiscordBot.servers(client));
     this.unsubscribe = this.events.listenToSevenTv(sevenTv);
-    this.bot = new DiscordBot(client, this.events, new SlashCommandRegistry(this.core, feedback, logChannel));
+    this.bot = new DiscordBot(
+      client,
+      this.events,
+      new SlashCommandRegistry(this.core, feedback, logChannel),
+    );
   }
 
   public async start(): Promise<void> {
@@ -38,7 +49,10 @@ export class Application {
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       process.once(signal, () => {
         void this.stop().catch((error: unknown) => {
-          Logger.write(LogLevel.error, `shutdown_failed operation=stop_application signal=${signal} ${Logger.failure(error)}`);
+          logger.write(
+            LogLevel.Error,
+            `shutdown_failed operation=stop_application signal=${signal} ${Logger.failure(error)}`,
+          );
           process.exit(1);
         });
       });

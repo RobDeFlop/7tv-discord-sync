@@ -1,5 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { ConfigureLogChannelCommand, SetTrendingCommand, SyncCore, UnlinkSourceSetCommand } from "./index.ts";
+import {
+  ConfigureLogChannelCommand,
+  SetTrendingCommand,
+  SyncCore,
+  UnlinkSourceSetCommand,
+} from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 
 const S = "server-1";
@@ -13,7 +18,8 @@ function setup() {
   const core = new SyncCore(sevenTv, discord, store);
   sevenTv.addUser({ id: "u1", username: "streamer", activeSetId: "setA" });
   const emotes = (ids: string[]) => {
-    for (const id of ids) sevenTv.addEmote({ id, name: id.toUpperCase().repeat(2), animated: false });
+    for (const id of ids)
+      sevenTv.addEmote({ id, name: id.toUpperCase().repeat(2), animated: false });
   };
   return { discord, sevenTv, store, core, emotes };
 }
@@ -35,7 +41,11 @@ describe("Manage Expressions permission", () => {
     const { discord, core } = setup();
     discord.revokeManageExpressions(S);
     const r = await core.reconcile(S);
-    expect(r.feedback.filter((f) => f.level === "error").map((f) => f.text.includes("Manage Expressions"))).toEqual([true]);
+    expect(
+      r.feedback
+        .filter((f) => f.level === "error")
+        .map((f) => f.text.includes("Manage Expressions")),
+    ).toEqual([true]);
   });
 
   test("reconcile attempts no writes without the permission", async () => {
@@ -52,7 +62,8 @@ describe("Manage Expressions permission", () => {
     const { discord, core, store, emotes } = setup();
     emotes(["a"]);
     const preview = await core.prepareEmoteAdd(S, "https://7tv.app/emotes/a");
-    if (preview.kind === "refused" || preview.kind === "not-importable") throw new Error("Expected an importable preview");
+    if (preview.kind === "refused" || preview.kind === "not-importable")
+      throw new Error("Expected an importable preview");
     discord.revokeManageExpressions(S);
     const load = spyOn(store, "load");
     const operations = [
@@ -65,7 +76,9 @@ describe("Manage Expressions permission", () => {
     ];
     try {
       for (const run of operations) {
-        expect((await run()).feedback[0]?.text).toContain("missing the Manage Expressions permission");
+        expect((await run()).feedback[0]?.text).toContain(
+          "missing the Manage Expressions permission",
+        );
       }
       expect(load).not.toHaveBeenCalled();
       expect(await store.listServers()).toEqual([]);
@@ -106,8 +119,15 @@ describe("state survives unexpected errors", () => {
 
     discord.allowCreates(S);
     const result = await core.reconcile(S);
-    expect(result.changes).toEqual([expect.objectContaining({ type: "created", sevenTvEmoteId: "c" })]);
-    expect(discord.emojis(S).map((e) => e.name).sort()).toEqual(["AA", "BB", "CC"]);
+    expect(result.changes).toEqual([
+      expect.objectContaining({ type: "created", sevenTvEmoteId: "c" }),
+    ]);
+    expect(
+      discord
+        .emojis(S)
+        .map((e) => e.name)
+        .sort(),
+    ).toEqual(["AA", "BB", "CC"]);
     expect((await store.load(S)).managedEmotes).toHaveLength(3);
   });
 

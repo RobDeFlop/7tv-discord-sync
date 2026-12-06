@@ -45,7 +45,6 @@ export class FakeDiscord extends DiscordPort {
 
   private readonly progress = new Map<ServerId, WriteQueueProgress>();
 
-  /** Pretend writes are queued, for /status. */
   public setQueueProgress(id: ServerId, progress: WriteQueueProgress): void {
     this.progress.set(id, progress);
   }
@@ -79,7 +78,10 @@ export class FakeDiscord extends DiscordPort {
 
   /** Make the next creates fail with `errors`, one per attempt, then let creates work again. */
   public failNextCreates(id: ServerId, ...errors: Error[]): void {
-    this.transientCreateFailures.set(id, [...(this.transientCreateFailures.get(id) ?? []), ...errors]);
+    this.transientCreateFailures.set(id, [
+      ...(this.transientCreateFailures.get(id) ?? []),
+      ...errors,
+    ]);
   }
 
   private readonly deleteFailures = new Map<ServerId, Error[]>();
@@ -103,14 +105,12 @@ export class FakeDiscord extends DiscordPort {
     this.deleteFailuresAfter.set(id, { remaining: successes, error });
   }
 
-  /** Forget an emoji's image, as if it could no longer be downloaded. */
   public forgetEmojiImage(emojiId: DiscordEmojiId): void {
     this.images.delete(emojiId);
   }
 
   private quotaLookupCount = 0;
 
-  /** How often slot limits were looked up. */
   public get quotaLookups(): number {
     return this.quotaLookupCount;
   }
@@ -131,13 +131,11 @@ export class FakeDiscord extends DiscordPort {
     return created;
   }
 
-  /** Remove an emoji as if an admin deleted it by hand. */
   public removeEmojiByHand(id: ServerId, emojiId: string): void {
     const s = this.server(id);
     s.emojis = s.emojis.filter((e) => e.id !== emojiId);
   }
 
-  /** Current emojis, for assertions. */
   public emojis(id: ServerId): DiscordEmoji[] {
     return this.server(id).emojis.map((e) => ({ ...e }));
   }
@@ -164,7 +162,10 @@ export class FakeDiscord extends DiscordPort {
     return this.emojiImageSnapshot(emoji.id);
   }
 
-  public async createEmoji(id: ServerId, emoji: { name: string; image: EmojiImage }): Promise<DiscordEmoji> {
+  public async createEmoji(
+    id: ServerId,
+    emoji: { name: string; image: EmojiImage },
+  ): Promise<DiscordEmoji> {
     const s = this.server(id);
     this.assertCanManage(id);
     const transient = this.transientCreateFailures.get(id)?.shift();
@@ -177,8 +178,10 @@ export class FakeDiscord extends DiscordPort {
     const limit = new ServerQuotas(s.boostLevel).limit();
     const used = s.emojis.filter((e) => e.animated === emoji.image.animated).length;
     if (used >= limit) throw new Error("Maximum number of emojis reached");
-    if (!/^[A-Za-z0-9_]{2,32}$/.test(emoji.name)) throw new Error(`Invalid emoji name: ${emoji.name}`);
-    if (emoji.image.bytes.byteLength > DiscordPort.EMOJI_MAX_BYTES) throw new Error("Emoji file too large");
+    if (!/^[A-Za-z0-9_]{2,32}$/.test(emoji.name))
+      throw new Error(`Invalid emoji name: ${emoji.name}`);
+    if (emoji.image.bytes.byteLength > DiscordPort.EMOJI_MAX_BYTES)
+      throw new Error("Emoji file too large");
     if (s.emojis.some((e) => e.name === emoji.name)) throw new Error(`Name taken: ${emoji.name}`);
     const created = this.seedEmoji(id, { name: emoji.name, animated: emoji.image.animated });
     this.seedEmojiImage(created.id, emoji.image);
@@ -268,7 +271,6 @@ export class FakeSevenTv extends SevenTvPort {
     this.imageSizes.set(id, bytes);
   }
 
-  /** Push a change event to subscribers, as the EventAPI would. */
   public override emit(change: SevenTvChange): void {
     super.emit(change);
   }
@@ -282,7 +284,9 @@ export class FakeSevenTv extends SevenTvPort {
   }
 
   public async findEmoteByExactName(name: string): Promise<SevenTvEmote | null> {
-    const match = [...this.emotes.values()].find((emote) => this.matchesExactName(emote.name, name));
+    const match = [...this.emotes.values()].find((emote) =>
+      this.matchesExactName(emote.name, name),
+    );
     return match ? { ...match } : null;
   }
 
@@ -309,7 +313,6 @@ export class FakeSevenTv extends SevenTvPort {
 
   private readonly downloads = new Map<SevenTvEmoteId, number>();
 
-  /** How often an emote's image was downloaded. */
   public downloadCount(id: SevenTvEmoteId): number {
     return this.downloads.get(id) ?? 0;
   }
@@ -329,7 +332,10 @@ export class FakeSevenTv extends SevenTvPort {
     this.sharedImageBytes.set(id, bytes);
   }
 
-  public async downloadImage(id: SevenTvEmoteId, framing: EmoteFraming = "full-frame"): Promise<ImageResult> {
+  public async downloadImage(
+    id: SevenTvEmoteId,
+    framing: EmoteFraming = "full-frame",
+  ): Promise<ImageResult> {
     this.downloads.set(id, this.downloadCount(id) + 1);
     const emote = this.emotes.get(id);
     if (!emote || this.unavailableImages.has(id)) return { ok: false, reason: "unavailable" };
@@ -337,9 +343,17 @@ export class FakeSevenTv extends SevenTvPort {
     const artwork = this.artworkSizes.get(id);
     const cropWindow = artwork && SquareCropWindow.over(artwork.width, artwork.height, framing);
     if (size > DiscordPort.EMOJI_MAX_BYTES) {
-      return { ok: false, reason: "too-large", previewImage: { bytes: new Uint8Array(1024), animated: false }, cropWindow };
+      return {
+        ok: false,
+        reason: "too-large",
+        previewImage: { bytes: new Uint8Array(1024), animated: false },
+        cropWindow,
+      };
     }
-    const bytes = cropWindow && framing !== "full-frame" ? new TextEncoder().encode(String(cropWindow.offset)) : this.sharedImageBytes.get(id) ?? new Uint8Array(size);
+    const bytes =
+      cropWindow && framing !== "full-frame"
+        ? new TextEncoder().encode(String(cropWindow.offset))
+        : (this.sharedImageBytes.get(id) ?? new Uint8Array(size));
     return { ok: true, image: { bytes, animated: emote.animated }, cropWindow };
   }
 
@@ -371,16 +385,24 @@ export class FakeStore extends StorePort {
   }
 }
 
-/** An ImagePipeline that records its inputs and passes them through, or always fails with `failure`. */
+/** Records inputs and returns the bytes as a static fixture unless configured to fail. */
 export class FakeImagePipeline extends ImagePipeline {
-  public readonly processed: { bytes: Uint8Array; animated: boolean }[] = [];
+  public readonly processed: { bytes: Uint8Array; framing: EmoteFraming }[] = [];
 
   public constructor(private readonly failure?: Extract<ImageResult, { ok: false }>) {
     super();
   }
 
-  public override async prepare(bytes: Uint8Array, animated = false): Promise<ImageResult> {
-    this.processed.push({ bytes, animated });
-    return this.failure ?? { ok: true, image: { bytes, animated } };
+  public override async prepare(
+    bytes: Uint8Array,
+    framing: EmoteFraming = "full-frame",
+  ): Promise<ImageResult> {
+    this.processed.push({ bytes, framing });
+    return this.failure ?? { ok: true, image: { bytes, animated: false } };
   }
+}
+
+/** Stands in for a callback or silenced method when a test only cares that it was called, if at all. */
+export function noOp(): void {
+  // Intentionally empty.
 }

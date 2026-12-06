@@ -4,7 +4,6 @@ import { EmotePreviewSlashCommand } from "../emote-preview-slash-command.ts";
 import type { SlashOption } from "../slash-command.ts";
 import type { SlashRequest } from "../slash-request.ts";
 
-/** /emote add <link> */
 export class EmoteAddSlashCommand extends EmotePreviewSlashCommand {
   public readonly path = "emote add";
   public readonly description = "Preview a 7TV emote before adding it to this Server";

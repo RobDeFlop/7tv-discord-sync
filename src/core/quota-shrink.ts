@@ -1,5 +1,4 @@
 import { ServerQuotas, type Quota } from "../domain/index.ts";
-import { ReconcileStep } from "./reconcile-step.ts";
 import type { SyncReport } from "./sync-report.ts";
 import type { SyncedServer } from "./synced-server.ts";
 
@@ -10,14 +9,19 @@ import type { SyncedServer } from "./synced-server.ts";
  * the next reconcile would be unable to keep it anyway). Reserved Slots are
  * never touched. Runs before the steps that fill slots.
  */
-export class QuotaShrink extends ReconcileStep {
-  public override async run(synced: SyncedServer, report: SyncReport): Promise<void> {
+export class QuotaShrink {
+  public async run(synced: SyncedServer, report: SyncReport): Promise<void> {
     for (const quota of ServerQuotas.ALL) {
       await this.shrink(synced, report, quota, (await synced.usage(quota)).excess());
     }
   }
 
-  private async shrink(synced: SyncedServer, report: SyncReport, quota: Quota, excess: number): Promise<void> {
+  private async shrink(
+    synced: SyncedServer,
+    report: SyncReport,
+    quota: Quota,
+    excess: number,
+  ): Promise<void> {
     if (excess <= 0) return;
     const { state } = synced;
     for (const managed of state.lowestPrecedence(quota, excess)) {

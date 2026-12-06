@@ -21,7 +21,6 @@ import { FeedbackRouter, type LogChannel } from "./feedback-router.ts";
 import type { SlashCommand, SlashOption } from "./slash-command.ts";
 import type { SlashRequest } from "./slash-request.ts";
 
-/** Knows every slash command: builds what is registered with Discord and routes a request to its command. */
 export class SlashCommandRegistry {
   private readonly commands: ReadonlyMap<string, SlashCommand>;
   private readonly previews: EmoteAddPreviews;
@@ -44,7 +43,8 @@ export class SlashCommandRegistry {
 
   public async handle(request: SlashRequest): Promise<void> {
     const command = this.commands.get(request.commandPath);
-    if (!command) return request.reply({ kind: "embed", embed: FeedbackRouter.refusal("Unknown command.") });
+    if (!command)
+      return request.reply({ kind: "embed", embed: FeedbackRouter.refusal("Unknown command.") });
     return command.handle(request);
   }
 
@@ -92,9 +92,24 @@ export class SlashCommandRegistry {
   private static option(o: SlashOption): APIApplicationCommandBasicOption {
     const base = { name: o.name, description: o.description, required: o.required ?? false };
     switch (o.type) {
-      case "string": return { ...base, type: ApplicationCommandOptionType.String, choices: o.choices?.map((c) => ({ name: c, value: c })) };
-      case "boolean": return { ...base, type: ApplicationCommandOptionType.Boolean };
-      case "channel": return { ...base, type: ApplicationCommandOptionType.Channel, channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement] };
+      case "string":
+        return {
+          ...base,
+          type: ApplicationCommandOptionType.String,
+          choices: o.choices?.map((c) => ({ name: c, value: c })),
+        };
+      case "boolean":
+        return { ...base, type: ApplicationCommandOptionType.Boolean };
+      case "channel":
+        return {
+          ...base,
+          type: ApplicationCommandOptionType.Channel,
+          channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement],
+        };
+      default: {
+        const unreachable: never = o.type;
+        throw new Error(`Unknown slash option type ${String(unreachable)}`);
+      }
     }
   }
 }

@@ -1,7 +1,7 @@
 import type { SyncCore, Command } from "../core/index.ts";
 import { DomainError, type ServerId } from "../domain/index.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import type { SlashReply, SlashRequest } from "./slash-request.ts";
 
 export interface SlashOption {
@@ -34,8 +34,18 @@ export abstract class SlashCommand {
 
   public async handle(request: SlashRequest): Promise<void> {
     const server = request.serverId;
-    if (server === null) return request.reply({ kind: "embed", embed: FeedbackRouter.refusal("This command only works in a Server.") });
-    if (!request.isAdministrator) return request.reply({ kind: "embed", embed: FeedbackRouter.refusal("Only members with the Administrator permission can use this command.") });
+    if (server === null)
+      return request.reply({
+        kind: "embed",
+        embed: FeedbackRouter.refusal("This command only works in a Server."),
+      });
+    if (!request.isAdministrator)
+      return request.reply({
+        kind: "embed",
+        embed: FeedbackRouter.refusal(
+          "Only members with the Administrator permission can use this command.",
+        ),
+      });
     await request.defer();
     try {
       const reply = await this.run(server, request);
@@ -43,25 +53,39 @@ export abstract class SlashCommand {
     } catch (err) {
       if (err instanceof SlashOptionError) {
         // Discord enforces required options and choices, so this points to stale command registration or a wrong option name.
-        Logger.write(LogLevel.warn, `slash_option_rejected command=${Logger.field(this.path)} server=${Logger.field(server)} reason=${Logger.field(err.message)}`);
+        logger.write(
+          LogLevel.Warn,
+          `slash_option_rejected command=${Logger.field(this.path)} server=${Logger.field(server)} reason=${Logger.field(err.message)}`,
+        );
         return request.reply({ kind: "embed", embed: FeedbackRouter.refusal(err.message) });
       }
-      if (err instanceof DomainError) return request.reply({ kind: "embed", embed: FeedbackRouter.card([err.toFeedback()]) });
-      Logger.write(LogLevel.error, `slash_command_failed operation=run_command command=${Logger.field(this.path)} server=${Logger.field(server)} ${Logger.failure(err)}`);
-      await request.reply({ kind: "embed", embed: FeedbackRouter.refusal("Something went wrong. Try again in a moment.") });
+      if (err instanceof DomainError)
+        return request.reply({ kind: "embed", embed: FeedbackRouter.card([err.toFeedback()]) });
+      logger.write(
+        LogLevel.Error,
+        `slash_command_failed operation=run_command command=${Logger.field(this.path)} server=${Logger.field(server)} ${Logger.failure(err)}`,
+      );
+      await request.reply({
+        kind: "embed",
+        embed: FeedbackRouter.refusal("Something went wrong. Try again in a moment."),
+      });
     }
   }
 
   /** Do the work and return the ephemeral reply. Check options first and throw `SlashOptionError` before any reply or sync is queued. */
-  protected abstract run(server: ServerId, request: SlashRequest): Promise<SlashReply | void>;
+  protected abstract run(server: ServerId, request: SlashRequest): Promise<SlashReply | undefined>;
 
   protected async apply(server: ServerId, command: Command): Promise<SlashReply> {
-    return { kind: "embed", embed: FeedbackRouter.card((await this.core.apply(server, command)).feedback) };
+    return {
+      kind: "embed",
+      embed: FeedbackRouter.card((await this.core.apply(server, command)).feedback),
+    };
   }
 
   protected requiredString(request: SlashRequest, name: string): string {
     const value = request.stringOption(name);
-    if (value === null) throw new SlashOptionError(`Add the \`${name}\` option and run the command again.`);
+    if (value === null)
+      throw new SlashOptionError(`Add the \`${name}\` option and run the command again.`);
     return value;
   }
 }

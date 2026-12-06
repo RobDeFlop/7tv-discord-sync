@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  ConfigureLogChannelCommand,
-  SyncCore,
-} from "./index.ts";
+import { ConfigureLogChannelCommand, SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { SquareCropWindow } from "../domain/index.ts";
 import { DiscordPort } from "../ports/index.ts";
@@ -60,7 +57,11 @@ test("an oversized croppable image is not importable but keeps its preview and c
   const core = new SyncCore(sevenTv, discord, new FakeStore());
 
   expect(await core.prepareEmoteAdd(SERVER, "https://7tv.app/emotes/e1")).toEqual({
-    kind: "not-importable", reason: "too-large", emote, previewImage: { bytes: new Uint8Array(1024), animated: false }, cropWindow,
+    kind: "not-importable",
+    reason: "too-large",
+    emote,
+    previewImage: { bytes: new Uint8Array(1024), animated: false },
+    cropWindow,
   });
 });
 
@@ -83,7 +84,9 @@ test("a proposal is a snapshot of the emote it was prepared from", async () => {
   const [emoji] = discord.emojis(SERVER);
   expect(emoji?.name).toBe("Original");
   expect(emoji && discord.emojiImageSnapshot(emoji.id)).toEqual(previewImage);
-  expect((await store.load(SERVER)).requestedEmotes).toMatchObject([{ sevenTvEmoteId: "e1", requestedName: "Original" }]);
+  expect((await store.load(SERVER)).requestedEmotes).toMatchObject([
+    { sevenTvEmoteId: "e1", requestedName: "Original" },
+  ]);
 });
 test("a proposal keeps its own copy of the image the port returned", async () => {
   const discord = new FakeDiscord();

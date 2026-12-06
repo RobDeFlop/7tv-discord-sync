@@ -1,8 +1,7 @@
-import { Logger, LogLevel } from "../../logger.ts";
+import { logger, Logger, LogLevel } from "../../logger.ts";
+import { MAX_TIMER_DELAY_MS } from "../../time.ts";
 
-/** The slice of a WebSocket the EventAPI client uses. */
 export abstract class EventSocket {
-  public onopen: ((ev: unknown) => void) | null = null;
   public onmessage: ((ev: { data: unknown }) => void) | null = null;
   public onclose: ((ev: { code?: number }) => void) | null = null;
   public onerror: ((ev: unknown) => void) | null = null;
@@ -11,18 +10,17 @@ export abstract class EventSocket {
   public abstract close(): void;
 }
 
-/** EventSocket over the global WebSocket. */
 export class WebSocketEventSocket extends EventSocket {
   private readonly socket: WebSocket;
 
   public constructor(url: string) {
     super();
     this.socket = new WebSocket(url);
-    this.socket.onopen = (ev) => this.onopen?.(ev);
     this.socket.onmessage = (ev) => this.onmessage?.({ data: ev.data });
     this.socket.onclose = (ev) => this.onclose?.({ code: ev.code });
     this.socket.onerror = (ev) => {
-      const error: unknown = typeof ErrorEvent !== "undefined" && ev instanceof ErrorEvent ? ev.error : undefined;
+      const error: unknown =
+        typeof ErrorEvent !== "undefined" && ev instanceof ErrorEvent ? ev.error : undefined;
       this.onerror?.(error ?? ev);
     };
   }
@@ -39,7 +37,6 @@ export class WebSocketEventSocket extends EventSocket {
 export type DispatchType = "emote_set.update" | "user.update";
 export interface Dispatch {
   type: DispatchType;
-  /** Id of the changed set / user. */
   objectId: string;
   /** Top-level keys the update touched, empty if the payload does not specify any. */
   changedKeys: readonly string[];
@@ -47,15 +44,50 @@ export interface Dispatch {
 
 export const EVENT_API_URL = "wss://events.7tv.io/v3";
 
+enum Opcode {
+  Dispatch = 0,
+  Hello = 1,
+  Heartbeat = 2,
+  Reconnect = 4,
+  Error = 6,
+  Subscribe = 35,
+}
+
+/** WebSocket close codes: 1000 is standard, the 4000 range is defined by the EventAPI. */
+enum CloseCode {
+  Normal = 1000,
+  ServerError = 4000,
+  UnknownOperation = 4001,
+  InvalidPayload = 4002,
+  AuthFailure = 4003,
+  AlreadyIdentified = 4004,
+  Maintenance = 4007,
+  Timeout = 4008,
+}
+
 /** Close codes that signal a bug on our side: do not blind-retry. */
-const FATAL_CLOSE = new Set([4001, 4002, 4003, 4004]);
+const FATAL_CLOSE: ReadonlySet<number> = new Set([
+  CloseCode.UnknownOperation,
+  CloseCode.InvalidPayload,
+  CloseCode.AuthFailure,
+  CloseCode.AlreadyIdentified,
+]);
+
+/** Silence after this many heartbeat intervals means the connection is dead. */
+const MISSED_HEARTBEAT_LIMIT = 3;
+/** One line per operation per minute keeps a flapping socket from flooding the log. */
+const LOG_THROTTLE_MS = 60_000;
+/** Reconnect backoff doubles from the base up to the maximum. */
+const RECONNECT_BASE_MS = 1000;
+const RECONNECT_MAX_MS = 60_000;
+/** Jitter shortens a delay by at most this share, so clients do not reconnect in step. */
+const RECONNECT_MIN_JITTER = 0.5;
+/** Five minutes: reconnecting sooner would only meet the same maintenance. */
+const MAINTENANCE_DELAY_MS = 300_000;
 
 export interface EventApiOptions {
   createSocket: (url: string) => EventSocket;
   onDispatch: (d: Dispatch) => void;
-  url?: string;
-  /** Delay before reconnect attempt n (0-based). Injectable for tests. */
-  backoffMs?: (attempt: number) => number;
 }
 
 /**
@@ -101,7 +133,9 @@ export class EventApiClient {
 
   private sendSubscribe(type: DispatchType, id: string): void {
     try {
-      this.socket?.send(JSON.stringify({ op: 35, d: { type, condition: { object_id: id } } }));
+      this.socket?.send(
+        JSON.stringify({ op: Opcode.Subscribe, d: { type, condition: { object_id: id } } }),
+      );
     } catch (error) {
       this.logFailure("seventv_socket_failed", "subscribe", Logger.failure(error));
     }
@@ -110,7 +144,7 @@ export class EventApiClient {
   private connect(): void {
     let socket: EventSocket;
     try {
-      socket = this.opts.createSocket(this.opts.url ?? EVENT_API_URL);
+      socket = this.opts.createSocket(EVENT_API_URL);
     } catch (error) {
       this.logFailure("seventv_socket_failed", "connect", Logger.failure(error));
       this.scheduleReconnect();
@@ -120,7 +154,8 @@ export class EventApiClient {
     socket.onmessage = (ev) => this.onMessage(socket, ev.data);
     socket.onclose = (ev) => this.onClose(socket, ev.code);
     socket.onerror = (error) => {
-      if (socket === this.socket) this.logFailure("seventv_socket_failed", "receive", Logger.failure(error));
+      if (socket === this.socket)
+        this.logFailure("seventv_socket_failed", "receive", Logger.failure(error));
     };
   }
 
@@ -137,15 +172,28 @@ export class EventApiClient {
       this.logFailure("seventv_event_invalid", "decode", Logger.failure(error));
       return;
     }
-    if (!EventApiClient.isRecord(msg) || typeof msg.op !== "number" || !Number.isSafeInteger(msg.op)) {
+    if (
+      !EventApiClient.isRecord(msg) ||
+      typeof msg.op !== "number" ||
+      !Number.isSafeInteger(msg.op)
+    ) {
       this.logFailure("seventv_event_invalid", "validate_envelope", "reason=invalid_opcode");
       return;
     }
     switch (msg.op) {
-      case 1: {
+      case Opcode.Hello: {
         const interval = EventApiClient.isRecord(msg.d) ? msg.d.heartbeat_interval : undefined;
-        if (typeof interval !== "number" || !Number.isSafeInteger(interval) || interval <= 0 || interval * 3 > 2_147_483_647) {
-          this.logFailure("seventv_event_invalid", "validate_hello", "reason=invalid_heartbeat_interval");
+        if (
+          typeof interval !== "number" ||
+          !Number.isSafeInteger(interval) ||
+          interval <= 0 ||
+          interval * MISSED_HEARTBEAT_LIMIT > MAX_TIMER_DELAY_MS
+        ) {
+          this.logFailure(
+            "seventv_event_invalid",
+            "validate_hello",
+            "reason=invalid_heartbeat_interval",
+          );
           return;
         }
         this.open = true;
@@ -155,21 +203,28 @@ export class EventApiClient {
         this.armHeartbeat();
         break;
       }
-      case 2:
+      case Opcode.Heartbeat:
         this.armHeartbeat();
         break;
-      case 0:
+      case Opcode.Dispatch:
         this.dispatch(msg.d);
         break;
-      case 4: // Reconnect
-        this.close(socket, 4000);
+      case Opcode.Reconnect:
+        this.close(socket, CloseCode.ServerError);
         break;
-      case 6: { // EventAPI error packet; never log its text/body.
+      case Opcode.Error: {
+        // EventAPI error packet; never log its text/body.
         const code = EventApiClient.isRecord(msg.d) ? msg.d.code : undefined;
-        const details = typeof code === "number" && Number.isSafeInteger(code) ? `code=${code}` : "reason=remote_error";
+        const details =
+          typeof code === "number" && Number.isSafeInteger(code)
+            ? `code=${code}`
+            : "reason=remote_error";
         this.logFailure("seventv_socket_failed", "server_error", details);
         break;
       }
+      default:
+        // Other opcodes carry nothing this client acts on.
+        break;
     }
   }
 
@@ -180,7 +235,11 @@ export class EventApiClient {
     }
     const { type, body } = data;
     if (type !== "emote_set.update" && type !== "user.update") return;
-    if (!EventApiClient.isRecord(body) || typeof body.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(body.id)) {
+    if (
+      !EventApiClient.isRecord(body) ||
+      typeof body.id !== "string" ||
+      !/^[a-zA-Z0-9_-]+$/.test(body.id)
+    ) {
       this.logFailure("seventv_event_invalid", "validate_dispatch", "reason=invalid_body");
       return;
     }
@@ -216,10 +275,9 @@ export class EventApiClient {
 
   private armHeartbeat(): void {
     if (this.heartbeatTimer) clearTimeout(this.heartbeatTimer);
-    // three missed heartbeats means the connection is dead
     this.heartbeatTimer = setTimeout(() => {
-      if (this.socket) this.close(this.socket, 4008);
-    }, this.lastInterval * 3);
+      if (this.socket) this.close(this.socket, CloseCode.Timeout);
+    }, this.lastInterval * MISSED_HEARTBEAT_LIMIT);
     this.heartbeatTimer.unref();
   }
 
@@ -239,8 +297,12 @@ export class EventApiClient {
     if (this.heartbeatTimer) clearTimeout(this.heartbeatTimer);
     this.heartbeatTimer = null;
     if (!this.running) return;
-    if (code !== 1000 && code !== 4000) {
-      this.logFailure("seventv_socket_failed", "closed", Number.isSafeInteger(code) ? `code=${code}` : "reason=unknown_code");
+    if (code !== CloseCode.Normal && code !== CloseCode.ServerError) {
+      this.logFailure(
+        "seventv_socket_failed",
+        "closed",
+        Number.isSafeInteger(code) ? `code=${code}` : "reason=unknown_code",
+      );
     }
     if (code === undefined || !FATAL_CLOSE.has(code)) this.scheduleReconnect(code);
   }
@@ -249,15 +311,15 @@ export class EventApiClient {
     // The socket can deliver malformed frames and emit errors repeatedly while reconnecting.
     const now = performance.now();
     const previous = this.lastLog.get(operation);
-    if (previous !== undefined && now - previous < 60_000) return;
+    if (previous !== undefined && now - previous < LOG_THROTTLE_MS) return;
     this.lastLog.set(operation, now);
-    Logger.write(LogLevel.warn, `${event} operation=${operation} ${details}`);
+    logger.write(LogLevel.Warn, `${event} operation=${operation} ${details}`);
   }
 
   private scheduleReconnect(code?: number): void {
-    const base = this.opts.backoffMs?.(this.attempt) ?? Math.min(60_000, 1000 * 2 ** this.attempt) * (0.5 + Math.random() / 2);
-    // maintenance: wait at least 5 minutes
-    const delay = code === 4007 ? Math.max(base, 300_000) : base;
+    const jitter = RECONNECT_MIN_JITTER + Math.random() * (1 - RECONNECT_MIN_JITTER);
+    const base = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** this.attempt) * jitter;
+    const delay = code === CloseCode.Maintenance ? Math.max(base, MAINTENANCE_DELAY_MS) : base;
     this.attempt++;
     this.timer = setTimeout(() => {
       this.timer = null;

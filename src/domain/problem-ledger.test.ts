@@ -4,9 +4,21 @@ import { ServerState } from "./server-state.ts";
 import { ManagedEmote } from "./slot-occupant.ts";
 import type { Problem } from "./types.ts";
 
-const imageFailure: Problem = { kind: "too-large", sevenTvEmoteId: "big", message: "Big was too large" };
-const suffix: Problem = { kind: "renamed-with-suffix", sevenTvEmoteId: "renamed", message: "Another name was taken" };
-const pending = (id: string): Problem => ({ kind: "pending", sevenTvEmoteId: id, message: `${id} is waiting` });
+const imageFailure: Problem = {
+  kind: "too-large",
+  sevenTvEmoteId: "big",
+  message: "Big was too large",
+};
+const suffix: Problem = {
+  kind: "renamed-with-suffix",
+  sevenTvEmoteId: "renamed",
+  message: "Another name was taken",
+};
+const pending = (id: string): Problem => ({
+  kind: "pending",
+  sevenTvEmoteId: id,
+  message: `${id} is waiting`,
+});
 
 describe("the per-run problem ledger", () => {
   test("new, repeated and gone image failures", () => {
@@ -46,7 +58,11 @@ describe("the per-run problem ledger", () => {
   });
 
   test("retains exactly the prior problem snapshot before any observations", () => {
-    const existing = { ...ServerState.empty().toSnapshot(), problems: [pending("a"), imageFailure, suffix], extra: { future: true } };
+    const existing = {
+      ...ServerState.empty().toSnapshot(),
+      problems: [pending("a"), imageFailure, suffix],
+      extra: { future: true },
+    };
     expect(ServerState.fromSnapshot(existing).toSnapshot()).toEqual(existing);
   });
 });

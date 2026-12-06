@@ -1,91 +1,89 @@
-import { describe, expect, test } from "bun:test";
-import { Clock, RateLimitError, WriteQueue } from "./write-queue.ts";
-
-export class FakeClock extends Clock {
-  private t = 0;
-  private timers: { at: number; resolve: () => void }[] = [];
-  public now() {
-    return this.t;
-  }
-  public sleep(ms: number) {
-    return new Promise<void>((resolve) => this.timers.push({ at: this.t + ms, resolve }));
-  }
-  public async advance(ms: number) {
-    this.t += ms;
-    const due = this.timers.filter((x) => x.at <= this.t);
-    this.timers = this.timers.filter((x) => x.at > this.t);
-    due.forEach((x) => x.resolve());
-    await flush();
-  }
-}
-export const flush = async () => {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
-};
+import { afterEach, describe, expect, jest, test } from "bun:test";
+import { RateLimitError, WriteQueue } from "./write-queue.ts";
 
 describe("WriteQueue", () => {
-  test("runs one server's tasks in order, one at a time", async () => {
-    const q = new WriteQueue({ clock: new FakeClock() });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test("runs one Server's tasks in order, one at a time", async () => {
+    const queue = new WriteQueue();
     const log: string[] = [];
-    const task = (n: string) => async () => {
-      log.push(`start ${n}`);
-      await flush();
-      log.push(`end ${n}`);
-      return n;
-    };
-    const results = await Promise.all([q.enqueue("s", task("a")), q.enqueue("s", task("b"))]);
-    expect(results).toEqual(["a", "b"]);
+    const release = Promise.withResolvers<void>();
+    const first = queue.enqueue("s", async () => {
+      log.push("start a");
+      await release.promise;
+      log.push("end a");
+      return "a";
+    });
+    const second = queue.enqueue("s", async () => {
+      log.push("start b", "end b");
+      return "b";
+    });
+    expect(log).toEqual(["start a"]);
+    release.resolve();
+    expect(await Promise.all([first, second])).toEqual(["a", "b"]);
     expect(log).toEqual(["start a", "end a", "start b", "end b"]);
   });
 
   test("retries a 429 after the retry-after delay, in the background", async () => {
-    const clock = new FakeClock();
-    const q = new WriteQueue({ clock });
+    jest.useFakeTimers();
+    const start = Date.now();
+    const queue = new WriteQueue();
     let calls = 0;
-    const p = q.enqueue("s", async () => {
-      if (++calls === 1) throw new RateLimitError(5000);
+    const result = queue.enqueue("s", async () => {
+      if (++calls === 1) throw new RateLimitError(5_000);
       return "ok";
     });
-    await flush();
+    await new Promise<void>((resolve) => setImmediate(resolve));
     expect(calls).toBe(1);
-    expect(q.progress("s")).toEqual({ pending: 1, retryingAt: 5000 });
-    await clock.advance(4999);
+    expect(queue.progress("s")).toEqual({ pending: 1, retryingAt: start + 5_000 });
+    jest.advanceTimersByTime(4_999);
+    await new Promise<void>((resolve) => setImmediate(resolve));
     expect(calls).toBe(1);
-    await clock.advance(1);
-    expect(await p).toBe("ok");
-    expect(q.progress("s")).toEqual({ pending: 0, retryingAt: null });
+    jest.advanceTimersByTime(1);
+    expect(await result).toBe("ok");
+    expect(queue.progress("s")).toEqual({ pending: 0, retryingAt: null });
   });
 
-  test("a rate-limited server does not block another server", async () => {
-    const q = new WriteQueue({ clock: new FakeClock() });
-    const a = q.enqueue("a", async () => {
-      throw new RateLimitError(60_000);
+  test("a rate-limited Server does not block another Server", async () => {
+    jest.useFakeTimers();
+    const queue = new WriteQueue();
+    let calls = 0;
+    const first = queue.enqueue("a", async () => {
+      if (++calls === 1) throw new RateLimitError(60_000);
+      return "retried";
     });
-    a.catch(() => {});
-    const b = await q.enqueue("b", async () => "done");
-    expect(b).toBe("done");
-    expect(q.progress("a").pending).toBe(1);
-    expect(q.progress("b").pending).toBe(0);
+    expect(await queue.enqueue("b", async () => "done")).toBe("done");
+    expect(queue.progress("a").pending).toBe(1);
+    expect(queue.progress("b").pending).toBe(0);
+    jest.advanceTimersByTime(60_000);
+    expect(await first).toBe("retried");
   });
 
   test("gives up after max attempts and moves on to the next task", async () => {
-    const clock = new FakeClock();
-    const q = new WriteQueue({ clock, maxAttempts: 2 });
-    const failing = q.enqueue("s", async () => {
+    jest.useFakeTimers();
+    const queue = new WriteQueue({ maxAttempts: 2 });
+    let calls = 0;
+    const failing = queue.enqueue("s", async () => {
+      calls++;
       throw new RateLimitError(100);
     });
-    failing.catch(() => {});
-    const next = q.enqueue("s", async () => "next");
-    await flush();
-    await clock.advance(100);
-    await expect(failing).rejects.toBeInstanceOf(RateLimitError);
+    const rejection = failing.catch((error: unknown) => error);
+    const next = queue.enqueue("s", async () => "next");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(queue.progress("s").retryingAt).not.toBeNull();
+    jest.advanceTimersByTime(100);
+    expect(await rejection).toBeInstanceOf(RateLimitError);
+    expect(calls).toBe(2);
     expect(await next).toBe("next");
   });
 
   test("other errors reject immediately without retry", async () => {
-    const q = new WriteQueue({ clock: new FakeClock() });
+    const queue = new WriteQueue();
     let calls = 0;
     await expect(
-      q.enqueue("s", async () => {
+      queue.enqueue("s", async () => {
         calls++;
         throw new Error("boom");
       }),

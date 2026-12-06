@@ -41,18 +41,24 @@ export class MissingPermissionError extends DomainError {
 /** Discord freed the slot but rejected the replacement upload. */
 export class DisplacementError extends DomainError {
   public constructor(replacement: string, displaced: string, cause: unknown) {
-    super(`Could not add ${replacement}. ${displaced} was displaced; the next sync will refill the slot by Precedence.`, { cause });
+    super(
+      `Could not add ${replacement}. ${displaced} was displaced; the next sync will refill the slot by Precedence.`,
+      { cause },
+    );
   }
 
   public toFeedback(): FeedbackMessage {
-    const reason = this.cause instanceof DomainError ? " " + this.cause.toFeedback().text : "";
+    const reason = this.cause instanceof DomainError ? ` ${this.cause.toFeedback().text}` : "";
     return { level: "error", text: this.message + reason };
   }
 }
 
 /** The name confirmed from an emote preview cannot be applied as shown. */
 export class EmoteAddNameConflictError extends DomainError {
-  private constructor(private readonly reason: EmoteAddNameConflictReason, text: string) {
+  private constructor(
+    private readonly reason: EmoteAddNameConflictReason,
+    text: string,
+  ) {
     super(text);
   }
 
@@ -72,7 +78,9 @@ export class EmoteAddNameConflictError extends DomainError {
 /** A preview that could only promote a Managed Emote can no longer do so. */
 export class EmoteAddPromotionUnavailableError extends DomainError {
   public constructor() {
-    super("The Discord emoji shown in the preview is no longer managed by the bot. No emote was added.");
+    super(
+      "The Discord emoji shown in the preview is no longer managed by the bot. No emote was added.",
+    );
   }
 
   public toFeedback(): FeedbackMessage {

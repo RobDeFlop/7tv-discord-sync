@@ -17,10 +17,15 @@ export class ServerSession {
     return new SyncedServer(server, state, emojis, this.discord);
   }
 
-  public async run(server: ServerId, report: SyncReport, execute: (synced: SyncedServer) => Promise<void>): Promise<void> {
+  public async run(
+    server: ServerId,
+    report: SyncReport,
+    execute: (synced: SyncedServer) => Promise<void>,
+  ): Promise<void> {
     let synced: SyncedServer | undefined;
     try {
-      if (!(await this.discord.hasManageExpressions(server))) throw new MissingPermissionError(server);
+      if (!(await this.discord.hasManageExpressions(server)))
+        throw new MissingPermissionError(server);
       synced = await this.load(server);
       await execute(synced);
     } catch (error) {

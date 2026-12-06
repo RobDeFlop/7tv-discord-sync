@@ -15,7 +15,12 @@ export abstract class SlotOccupant {
   ) {}
 
   /** Precedence, highest first: Reserved Slots, Requested Emotes, Source Set, Trending Fill. */
-  private static readonly RANK: Readonly<Record<Tier, number>> = { reserved: 0, requested: 1, source: 2, trending: 3 };
+  private static readonly RANK: Readonly<Record<Tier, number>> = {
+    reserved: 0,
+    requested: 1,
+    source: 2,
+    trending: 3,
+  };
 
   public abstract get tier(): Tier;
 

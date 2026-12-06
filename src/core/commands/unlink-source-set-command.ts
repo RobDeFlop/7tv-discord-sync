@@ -17,7 +17,8 @@ export class UnlinkSourceSetCommand extends Command {
 
     const sourced = state.managedOfTier("source");
     for (const managed of sourced) {
-      if (this.keepAsReserved) report.change({ type: "reserved", name: synced.emojiOf(managed).name });
+      if (this.keepAsReserved)
+        report.change({ type: "reserved", name: synced.emojiOf(managed).name });
       else await synced.removeManaged(managed, report, "unlinked");
     }
     state.unlinkSource(this.keepAsReserved);

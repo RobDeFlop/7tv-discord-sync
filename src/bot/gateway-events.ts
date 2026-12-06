@@ -2,9 +2,8 @@ import type { SyncCore, SyncObserver } from "../core/index.ts";
 import type { ServerId } from "../domain/index.ts";
 import type { SevenTvChange, SevenTvPort } from "../ports/index.ts";
 import type { FeedbackRouter } from "./feedback-router.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 
-/** The Servers the bot is currently in. */
 export abstract class ServerDirectory {
   public abstract serverIds(): ServerId[];
 }
@@ -32,7 +31,10 @@ export class GatewayEvents {
     try {
       await this.core.removeServer(server);
     } catch (error) {
-      Logger.write(LogLevel.error, `server_remove_failed operation=remove_state server=${Logger.field(server)} ${Logger.failure(error)}`);
+      logger.write(
+        LogLevel.Error,
+        `server_remove_failed operation=remove_state server=${Logger.field(server)} ${Logger.failure(error)}`,
+      );
     }
   }
 
@@ -53,7 +55,9 @@ export class GatewayEvents {
   }
 
   public listenToSevenTv(sevenTv: SevenTvPort): () => void {
-    return sevenTv.subscribe((change) => { void this.queueChange(change); });
+    return sevenTv.subscribe((change) => {
+      void this.queueChange(change);
+    });
   }
 
   /** Reconcile present Servers and remove state for Servers that left while the bot was offline. */
@@ -68,7 +72,7 @@ export class GatewayEvents {
 
   /** Wait for ready work and 7TV event delivery, without waiting for backoff timers. */
   public async idle(): Promise<void> {
-    while (this.changeScan) await this.changeScan;
+    while (this.changeScan !== undefined) await this.changeScan;
     await this.core.syncIdle();
   }
 
@@ -93,7 +97,10 @@ export class GatewayEvents {
           const present = new Set(this.servers.serverIds());
           for (const server of targets) if (present.has(server)) this.queue(server);
         } catch (error) {
-          Logger.write(LogLevel.error, `seventv_change_failed operation=find_targets ${Logger.failure(error)}`);
+          logger.write(
+            LogLevel.Error,
+            `seventv_change_failed operation=find_targets ${Logger.failure(error)}`,
+          );
         }
       }
     } finally {
@@ -103,7 +110,10 @@ export class GatewayEvents {
 
   private queue(server: ServerId): void {
     void this.core.reconcile(server, this.deliveries, "automatic").catch((error: unknown) => {
-      Logger.write(LogLevel.error, `sync_failed operation=schedule server=${Logger.field(server)} ${Logger.failure(error)}`);
+      logger.write(
+        LogLevel.Error,
+        `sync_failed operation=schedule server=${Logger.field(server)} ${Logger.failure(error)}`,
+      );
     });
   }
 }

@@ -1,11 +1,20 @@
 import type { APIEmbed, APIEmbedField } from "discord.js";
 import type { SyncCore, SyncObserver, SyncUpdate } from "../core/index.ts";
 import type { Change, FeedbackMessage, ServerId, SyncResult } from "../domain/index.ts";
-import { EmbedStyle, type EmbedCard } from "./embed-style.ts";
-import { Logger, LogLevel } from "./logger.ts";
+import {
+  EMBED_MAX_DESCRIPTION,
+  EMBED_MAX_TOTAL,
+  embedCard,
+  embedOverhead,
+  embedTone,
+  feedbackLine,
+  joinLines,
+  relativeTime,
+  type EmbedCard,
+} from "./embed-style.ts";
+import { logger, Logger, LogLevel } from "../logger.ts";
 import type { SlashRequest } from "./slash-request.ts";
 
-/** Where background sync feedback is posted. */
 export abstract class LogChannel {
   /** Null if the bot's effective channel permission could not be verified. */
   public abstract hasEmbedLinks(channelId: string): Promise<boolean | null>;
@@ -14,12 +23,11 @@ export abstract class LogChannel {
 
 type CardHeading = Omit<EmbedCard, "description" | "fields">;
 
-/** Formats feedback as cards and routes background sync reports. */
 export class FeedbackRouter {
   private static readonly MAX_CHANGE_LIST = 512;
   private static readonly SEVERITY_ORDER = ["error", "warning", "info"] as const;
-  // Discord interaction tokens expire after 15 minutes; leave a margin for request latency.
-  private static readonly REPLY_WINDOW_MS = 14 * 60_000 + 55_000;
+  // Discord interaction tokens expire after 15 minutes; 14:55 leaves a margin for request latency.
+  private static readonly REPLY_WINDOW_MS = 895_000;
   private readonly delivered = new WeakMap<SyncUpdate, Promise<void>>();
 
   public constructor(
@@ -30,29 +38,37 @@ export class FeedbackRouter {
   /** Feedback as plain lines, for a field inside another card. */
   public static format(feedback: ReadonlyArray<FeedbackMessage>): string {
     if (feedback.length === 0) return "Done.";
-    return feedback.map((message) => EmbedStyle.line(message)).join("\n");
+    return feedback.map((message) => feedbackLine(message)).join("\n");
   }
 
   /** One command's result; the most severe message sets the colour and title. */
   public static card(feedback: ReadonlyArray<FeedbackMessage>): APIEmbed {
-    const tone = EmbedStyle.tone(feedback);
-    const title = tone === "error" ? "Couldn't complete that" : tone === "warning" ? "Done, with warnings" : "Done";
+    const tone = embedTone(feedback);
+    const title =
+      tone === "error"
+        ? "Couldn't complete that"
+        : tone === "warning"
+          ? "Done, with warnings"
+          : "Done";
     return FeedbackRouter.compose({ tone, title }, [], feedback);
   }
 
-  /** An error card for a request the bot will not or could not carry out. */
   public static refusal(text: string): APIEmbed {
     return FeedbackRouter.card([{ level: "error", text }]);
   }
 
   /** Deliver every shared update to the log channel at most once if one or more replies need fallback. */
-  public deliverUpdate(server: ServerId, update: SyncUpdate, privateFallback = false): Promise<void> {
+  public deliverUpdate(
+    server: ServerId,
+    update: SyncUpdate,
+    privateFallback = false,
+  ): Promise<void> {
     if (update.kind === "cancelled") return Promise.resolve();
     const { changes, feedback } = update.result;
     // A routine sync that changed nothing stays quiet; a reply that could not be edited is always answered.
     if (!privateFallback && !changes.length && !feedback.length) return Promise.resolve();
     const existing = this.delivered.get(update);
-    if (existing) return existing;
+    if (existing !== undefined) return existing;
     const delivery = this.post(server, FeedbackRouter.syncCard(update, privateFallback));
     this.delivered.set(update, delivery);
     return delivery;
@@ -62,7 +78,12 @@ export class FeedbackRouter {
   public privateReply(request: SlashRequest): SyncObserver {
     let recipient: SlashRequest | undefined = request;
     const deadline = request.createdAt + FeedbackRouter.REPLY_WINDOW_MS;
-    const timer = setTimeout(() => { recipient = undefined; }, Math.max(0, deadline - Date.now()));
+    const timer = setTimeout(
+      () => {
+        recipient = undefined;
+      },
+      Math.max(0, deadline - Date.now()),
+    );
     timer.unref();
     const release = (): void => {
       recipient = undefined;
@@ -74,7 +95,10 @@ export class FeedbackRouter {
           await recipient.editOriginal(FeedbackRouter.syncCard(update, true, setting));
           return;
         } catch (error) {
-          Logger.write(LogLevel.error, `sync_reply_edit_failed operation=edit_original server=${Logger.field(server)} ${Logger.failure(error)}`);
+          logger.write(
+            LogLevel.Error,
+            `sync_reply_edit_failed operation=edit_original server=${Logger.field(server)} ${Logger.failure(error)}`,
+          );
         } finally {
           if (update.kind !== "paused") release();
         }
@@ -103,7 +127,10 @@ export class FeedbackRouter {
       // Log posts are read later, so they carry when the sync happened; private replies already show it.
       await this.logChannel.send(channelId, [{ ...embed, timestamp: new Date().toISOString() }]);
     } catch (error) {
-      Logger.write(LogLevel.error, `feedback_delivery_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`);
+      logger.write(
+        LogLevel.Error,
+        `feedback_delivery_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`,
+      );
     }
   }
 
@@ -111,24 +138,43 @@ export class FeedbackRouter {
    * The outcome leads: title and colour, a one-line summary, then problems before routine notes.
    * `summarizeEmpty` says "up to date" for a sync someone asked for; a background report omits it.
    */
-  private static syncCard(update: SyncUpdate, summarizeEmpty: boolean, setting: readonly FeedbackMessage[] = []): APIEmbed {
+  private static syncCard(
+    update: SyncUpdate,
+    summarizeEmpty: boolean,
+    setting: readonly FeedbackMessage[] = [],
+  ): APIEmbed {
     const { changes } = update.result;
     const feedback = [...setting, ...update.result.feedback];
     const failed = feedback.some(({ level }) => level === "error");
-    const summarize = update.kind !== "cancelled" && (changes.length > 0 || (summarizeEmpty && !failed));
+    const summarize =
+      update.kind !== "cancelled" && (changes.length > 0 || (summarizeEmpty && !failed));
     const count = `**${changes.length}** emoji ${changes.length === 1 ? "change" : "changes"}`;
     const fields = FeedbackRouter.changeFields(changes);
-    if (update.kind === "cancelled") return FeedbackRouter.compose({ tone: "neutral", title: "Sync cancelled" }, fields, feedback);
+    if (update.kind === "cancelled")
+      return FeedbackRouter.compose({ tone: "neutral", title: "Sync cancelled" }, fields, feedback);
     if (failed) {
-      const heading: CardHeading = { tone: "error", title: changes.length ? "Sync stopped" : "Couldn't complete that" };
-      return FeedbackRouter.compose(heading, fields, feedback, summarize ? [`Stopped after ${count}.`] : []);
+      const heading: CardHeading = {
+        tone: "error",
+        title: changes.length ? "Sync stopped" : "Couldn't complete that",
+      };
+      return FeedbackRouter.compose(
+        heading,
+        fields,
+        feedback,
+        summarize ? [`Stopped after ${count}.`] : [],
+      );
     }
     if (update.kind === "paused") {
-      const resume = `Resuming ${EmbedStyle.relativeTime(update.retryAt)}.`;
+      const resume = `Resuming ${relativeTime(update.retryAt)}.`;
       const lead = summarize ? `${count} so far. ${resume}` : resume;
-      return FeedbackRouter.compose({ tone: "warning", icon: "⏸️", title: "Sync paused" }, fields, feedback, [lead]);
+      return FeedbackRouter.compose(
+        { tone: "warning", icon: "⏸️", title: "Sync paused" },
+        fields,
+        feedback,
+        [lead],
+      );
     }
-    const tone = EmbedStyle.tone(feedback);
+    const tone = embedTone(feedback);
     const title = tone === "warning" ? "Sync finished with warnings" : "Sync complete";
     // "Up to date" would contradict warnings about emotes that were skipped.
     const empty = tone === "success" ? "Everything is already up to date." : "No emoji changes.";
@@ -153,11 +199,13 @@ export class FeedbackRouter {
       ["📌 Kept as Reserved Slots", reserved, ", "],
       ["✏️ Renamed", renamed, "\n"],
     ] as const;
-    return groups.filter(([, items]) => items.length > 0).map(([name, items, separator]) => ({
-      name: `${name} (${items.length})`,
-      value: EmbedStyle.lines(items, FeedbackRouter.MAX_CHANGE_LIST, separator),
-      inline: separator !== "\n",
-    }));
+    return groups
+      .filter(([, items]) => items.length > 0)
+      .map(([name, items, separator]) => ({
+        name: `${name} (${items.length})`,
+        value: joinLines(items, FeedbackRouter.MAX_CHANGE_LIST, separator),
+        inline: separator !== "\n",
+      }));
   }
 
   /** Each severity present gets an equal share of the description, so a long result cannot hide warnings or errors. */
@@ -167,16 +215,24 @@ export class FeedbackRouter {
     feedback: ReadonlyArray<FeedbackMessage>,
     lead: ReadonlyArray<string> = [],
   ): APIEmbed {
-    const levels = FeedbackRouter.SEVERITY_ORDER.filter((level) => feedback.some((message) => message.level === level));
+    const levels = FeedbackRouter.SEVERITY_ORDER.filter((level) =>
+      feedback.some((message) => message.level === level),
+    );
     // With one severity the title already carries its icon; repeat it per line only to tell mixed lines apart.
-    const groups = levels.map((level) => feedback.filter((message) => message.level === level)
-      .map((message) => levels.length > 1 ? EmbedStyle.line(message) : message.text));
+    const groups = levels.map((level) =>
+      feedback
+        .filter((message) => message.level === level)
+        .map((message) => (levels.length > 1 ? feedbackLine(message) : message.text)),
+    );
     const intro = lead.join("\n");
-    const available = Math.min(EmbedStyle.MAX_DESCRIPTION, EmbedStyle.MAX_TOTAL - EmbedStyle.overhead(heading.title, fields))
-      - intro.length - 2 - groups.length;
+    const available =
+      Math.min(EMBED_MAX_DESCRIPTION, EMBED_MAX_TOTAL - embedOverhead(heading.title, fields)) -
+      intro.length -
+      2 -
+      groups.length;
     const share = Math.floor(available / Math.max(1, groups.length));
-    const body = groups.map((lines) => EmbedStyle.lines(lines, share)).join("\n");
+    const body = groups.map((lines) => joinLines(lines, share)).join("\n");
     const description = [intro, body].filter(Boolean).join("\n\n");
-    return EmbedStyle.card({ ...heading, description, fields });
+    return embedCard({ ...heading, description, fields });
   }
 }

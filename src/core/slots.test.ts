@@ -3,6 +3,7 @@ import { SyncCore } from "./index.ts";
 import { InvalidLinkError, ManagedEmote } from "../domain/index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { addRequestedEmote } from "../testing/requested-emotes.ts";
+import { defined } from "../testing/assert.ts";
 
 const S = "server-1";
 
@@ -21,7 +22,8 @@ function setup(opts: { boostLevel?: number } = {}) {
   return { discord, sevenTv, store, core, names };
 }
 
-const errors = (r: { feedback: { level: string; text: string }[] }) => r.feedback.filter((f) => f.level === "error");
+const errors = (r: { feedback: { level: string; text: string }[] }) =>
+  r.feedback.filter((f) => f.level === "error");
 
 describe("Reserved Slots", () => {
   test("hand-added emojis become Reserved and are never touched; hand-deleted ones free their slot", async () => {
@@ -47,7 +49,7 @@ describe("add", () => {
     const r = await addRequestedEmote(core, S, "e1");
     expect(errors(r)).toEqual([]);
     expect(names()).toEqual(["Pog"]);
-    expect(discord.emojis(S)[0]!.animated).toBe(false);
+    expect(defined(discord.emojis(S)[0]).animated).toBe(false);
     expect((await core.status(S)).quotas.static.byTier.requested).toBe(1);
   });
 
@@ -60,7 +62,9 @@ describe("add", () => {
 
   test("invalid link gives a helpful error and creates nothing", async () => {
     const { core, names } = setup();
-    await expect(core.prepareEmoteAdd(S, "https://example.com/nope")).rejects.toBeInstanceOf(InvalidLinkError);
+    await expect(core.prepareEmoteAdd(S, "https://example.com/nope")).rejects.toBeInstanceOf(
+      InvalidLinkError,
+    );
     expect(names()).toEqual([]);
   });
 
@@ -85,7 +89,9 @@ describe("add", () => {
     expect(names()).toEqual(["Pog", "Pog_2", "Pog_3"]);
     expect(r1.feedback.some((f) => f.text.includes("Pog_2"))).toBe(true);
     expect(r2.feedback.some((f) => f.text.includes("Pog_3"))).toBe(true);
-    expect((await core.status(S)).problems.some((p) => p.kind === "renamed-with-suffix")).toBe(true);
+    expect((await core.status(S)).problems.some((p) => p.kind === "renamed-with-suffix")).toBe(
+      true,
+    );
   });
 
   test("suffix keeps the name within 32 chars", async () => {
@@ -94,7 +100,7 @@ describe("add", () => {
     discord.seedEmoji(S, { name: long, animated: false });
     sevenTv.addEmote({ id: "e1", name: long, animated: false });
     await addRequestedEmote(core, S, "e1");
-    expect(names()).toContain("y".repeat(30) + "_2");
+    expect(names()).toContain(`${"y".repeat(30)}_2`);
   });
 
   test("adding an emote already present does not duplicate it", async () => {
@@ -200,7 +206,9 @@ describe.each([false, true])("quota edge cases (animated: %p)", (animated) => {
     const { discord, store, sevenTv, core, names } = setup();
     const state = await store.load(S);
     const trend = discord.seedEmoji(S, { name: "trendEmote", animated });
-    state.addManagedEmote(new ManagedEmote(trend.id, "t1", "trending", animated ? "animated" : "static"));
+    state.addManagedEmote(
+      new ManagedEmote(trend.id, "t1", "trending", animated ? "animated" : "static"),
+    );
     await store.save(S, state);
     for (let i = 0; i < 48; i++) discord.seedEmoji(S, { name: `hand${i}`, animated });
     sevenTv.addEmote({ id: "e1", name: "Fresh", animated });
@@ -216,12 +224,16 @@ describe.each([false, true])("quota edge cases (animated: %p)", (animated) => {
     const { discord, store, sevenTv, core, names } = setup();
     const state = await store.load(S);
     const trend = discord.seedEmoji(S, { name: "trendEmote", animated });
-    state.addManagedEmote(new ManagedEmote(trend.id, "t1", "trending", animated ? "animated" : "static"));
+    state.addManagedEmote(
+      new ManagedEmote(trend.id, "t1", "trending", animated ? "animated" : "static"),
+    );
     await store.save(S, state);
     for (let i = 0; i < 49; i++) discord.seedEmoji(S, { name: `hand${i}`, animated });
     const lowerElsewhere = discord.seedEmoji(S, { name: "otherQuota", animated: other });
     const st = await store.load(S);
-    st.addManagedEmote(new ManagedEmote(lowerElsewhere.id, "t2", "trending", other ? "animated" : "static"));
+    st.addManagedEmote(
+      new ManagedEmote(lowerElsewhere.id, "t2", "trending", other ? "animated" : "static"),
+    );
     await store.save(S, st);
     sevenTv.addEmote({ id: "a", name: "newa", animated });
     sevenTv.addEmote({ id: "b", name: "newb", animated });

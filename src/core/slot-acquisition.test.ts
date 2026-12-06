@@ -15,7 +15,10 @@ function setup(reserved: number, withVictim = false, reservedName?: string) {
   const sevenTv = new FakeSevenTv();
   sevenTv.addEmote(emote);
   for (let i = 0; i < reserved; i++) {
-    discord.seedEmoji(S, { name: i === 0 && reservedName !== undefined ? reservedName : `hand${i}`, animated: false });
+    discord.seedEmoji(S, {
+      name: i === 0 && reservedName !== undefined ? reservedName : `hand${i}`,
+      animated: false,
+    });
   }
   const state = ServerState.empty();
   if (withVictim) {
@@ -44,10 +47,18 @@ describe("Slot acquisition", () => {
   test("a Source Set emote displaces Trending Fill and can reuse its name", async () => {
     const { acquire, synced, report } = setup(49, true);
     expect(await acquire()).toEqual({ kind: "placed", name: emote.name });
-    expect(synced.state.managedEmotes).toMatchObject([{ sevenTvEmoteId: emote.id, tier: "source" }]);
+    expect(synced.state.managedEmotes).toMatchObject([
+      { sevenTvEmoteId: emote.id, tier: "source" },
+    ]);
     expect(report.toResult().changes).toEqual([
       { type: "deleted", name: emote.name, reason: "displaced" },
-      { type: "created", name: emote.name, sevenTvEmoteId: emote.id, tier: "source", animated: false },
+      {
+        type: "created",
+        name: emote.name,
+        sevenTvEmoteId: emote.id,
+        tier: "source",
+        animated: false,
+      },
     ]);
     expect(synced.state.problems).toEqual([]);
   });
@@ -57,7 +68,9 @@ describe("Slot acquisition", () => {
     discord.failCreatesAfter(S, 0, new Error("upload failed"));
     expect(await acquire()).toMatchObject({ kind: "failed", error: expect.any(DisplacementError) });
     expect(synced.state.managedEmotes).toEqual([]);
-    expect(synced.state.toSnapshot().problems).toMatchObject([{ kind: "pending", sevenTvEmoteId: "victim" }]);
+    expect(synced.state.toSnapshot().problems).toMatchObject([
+      { kind: "pending", sevenTvEmoteId: "victim" },
+    ]);
   });
 
   test("a rate limit preserves the victim's pending entry and propagates unchanged", async () => {
@@ -65,25 +78,34 @@ describe("Slot acquisition", () => {
     const limited = new RateLimitError(2000);
     discord.failCreatesAfter(S, 0, limited);
     await expect(acquire()).rejects.toBe(limited);
-    expect(synced.state.toSnapshot().problems).toMatchObject([{ kind: "pending", sevenTvEmoteId: "victim" }]);
+    expect(synced.state.toSnapshot().problems).toMatchObject([
+      { kind: "pending", sevenTvEmoteId: "victim" },
+    ]);
   });
 
   test("a taken name is suffixed with feedback and recorded as a problem", async () => {
     const { acquire, synced, report } = setup(1, false, emote.name);
     expect(await acquire()).toEqual({ kind: "placed", name: "Incoming_2" });
-    expect(report.toResult().feedback).toMatchObject([{ level: "warning", text: expect.stringContaining("Incoming_2") }]);
-    expect(synced.state.problems).toMatchObject([{ kind: "renamed-with-suffix", sevenTvEmoteId: emote.id }]);
+    expect(report.toResult().feedback).toMatchObject([
+      { level: "warning", text: expect.stringContaining("Incoming_2") },
+    ]);
+    expect(synced.state.problems).toMatchObject([
+      { kind: "renamed-with-suffix", sevenTvEmoteId: emote.id },
+    ]);
   });
 
-  test.each(["skipped", "too-large"])("an unusable image (%s) warns once and never displaces", async (kind) => {
-    const { acquire, sevenTv, discord, synced, report } = setup(49, true);
-    if (kind === "skipped") sevenTv.disableDownload(emote.id);
-    else sevenTv.setImageSize(emote.id, DiscordPort.EMOJI_MAX_BYTES + 1);
-    const before = discord.emojis(S);
-    expect(await acquire()).toEqual({ kind: "skipped" });
-    expect(await acquire()).toEqual({ kind: "skipped" });
-    expect(discord.emojis(S)).toEqual(before);
-    expect(synced.state.problems).toMatchObject([{ kind, sevenTvEmoteId: emote.id }]);
-    expect(report.toResult().feedback).toHaveLength(1);
-  });
+  test.each(["skipped", "too-large"])(
+    "an unusable image (%s) warns once and never displaces",
+    async (kind) => {
+      const { acquire, sevenTv, discord, synced, report } = setup(49, true);
+      if (kind === "skipped") sevenTv.disableDownload(emote.id);
+      else sevenTv.setImageSize(emote.id, DiscordPort.EMOJI_MAX_BYTES + 1);
+      const before = discord.emojis(S);
+      expect(await acquire()).toEqual({ kind: "skipped" });
+      expect(await acquire()).toEqual({ kind: "skipped" });
+      expect(discord.emojis(S)).toEqual(before);
+      expect(synced.state.problems).toMatchObject([{ kind, sevenTvEmoteId: emote.id }]);
+      expect(report.toResult().feedback).toHaveLength(1);
+    },
+  );
 });

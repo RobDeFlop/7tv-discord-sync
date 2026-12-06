@@ -7,9 +7,13 @@
   "scripts": {
     "start": "bun run src/index.ts",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint --error-on-warnings .",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
     "db:generate": "drizzle-kit generate"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/bun": "^1.4.5",
     "drizzle-kit": "^0.31.11"
   },
