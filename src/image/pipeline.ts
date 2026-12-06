@@ -24,11 +24,7 @@ export class ImagePipeline {
     this.maxBytes = options.maxBytes ?? DiscordPort.EMOJI_MAX_BYTES;
   }
 
-  /**
-   * `declaredAnimated` is 7TV's own flag; the pipeline probes the bytes itself,
-   * so it is only a hint for subclasses (tests) that skip probing.
-   */
-  public async prepare(input: Uint8Array, _declaredAnimated?: boolean, framing: EmoteFraming = "full-frame"): Promise<ImageResult> {
+  public async prepare(input: Uint8Array, framing: EmoteFraming = "full-frame"): Promise<ImageResult> {
     let operation = "probe_image";
     try {
       const meta = await sharp(input, { animated: true }).metadata();

@@ -188,7 +188,7 @@ describe("ImagePipeline", () => {
     const height = 8;
     const pixels = noise(width * height * 3);
     const input = await sharp(pixels, { raw: { width, height, channels: 3 } }).png().toBuffer();
-    const result = await new ImagePipeline().prepare(input, false, "square-crop");
+    const result = await new ImagePipeline().prepare(input, "square-crop");
     if (!result.ok) throw new Error("Expected a cropped PNG");
     const { data, info } = await sharp(result.image.bytes).raw().toBuffer({ resolveWithObject: true });
     expect(info).toMatchObject({ width, height: width });
@@ -227,7 +227,7 @@ describe("ImagePipeline", () => {
     const source = sharp(pixels, { raw: { width, height: height * frames, channels: 4, pageHeight: height } });
     const input = await (animated ? source.webp({ lossless: true, delay: [50, 80] }) : source.png()).toBuffer();
 
-    const result = await new ImagePipeline().prepare(input, animated, { offset });
+    const result = await new ImagePipeline().prepare(input, { offset });
     if (!result.ok) throw new Error("Expected a cropped upload image");
     const { data, info } = await sharp(result.image.bytes, { animated: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     expect(info).toMatchObject({ width: 4, height: 4 * frames });
@@ -261,7 +261,7 @@ describe("ImagePipeline", () => {
     const height = 3;
     const pixels = noise(width * height * 3);
     const input = await sharp(pixels, { raw: { width, height, channels: 3 } }).png().toBuffer();
-    const result = await new ImagePipeline().prepare(input, false, { offset });
+    const result = await new ImagePipeline().prepare(input, { offset });
     if (!result.ok) throw new Error("Expected the cropped image");
     const left = offset < 0 ? 0 : 4;
     expect(result.cropWindow).toEqual(new SquareCropWindow("horizontal", 4, left));
@@ -271,7 +271,7 @@ describe("ImagePipeline", () => {
   });
 
   test("an oversized animated crop retains animation but has no upload image", async () => {
-    const result = await new ImagePipeline({ maxBytes: 1 }).prepare(await animatedFixture(28, 2, 16), true, "square-crop");
+    const result = await new ImagePipeline({ maxBytes: 1 }).prepare(await animatedFixture(28, 2, 16), "square-crop");
     if (result.ok || result.reason !== "too-large") throw new Error("Expected a blocked crop");
     expect(result).not.toHaveProperty("image");
     expect(result.previewImage.animated).toBe(true);

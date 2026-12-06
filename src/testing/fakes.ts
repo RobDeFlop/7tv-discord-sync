@@ -371,16 +371,16 @@ export class FakeStore extends StorePort {
   }
 }
 
-/** An ImagePipeline that records its inputs and passes them through, or always fails with `failure`. */
+/** Records inputs and returns the bytes as a static fixture unless configured to fail. */
 export class FakeImagePipeline extends ImagePipeline {
-  public readonly processed: { bytes: Uint8Array; animated: boolean }[] = [];
+  public readonly processed: { bytes: Uint8Array; framing: EmoteFraming }[] = [];
 
   public constructor(private readonly failure?: Extract<ImageResult, { ok: false }>) {
     super();
   }
 
-  public override async prepare(bytes: Uint8Array, animated = false): Promise<ImageResult> {
-    this.processed.push({ bytes, animated });
-    return this.failure ?? { ok: true, image: { bytes, animated } };
+  public override async prepare(bytes: Uint8Array, framing: EmoteFraming = "full-frame"): Promise<ImageResult> {
+    this.processed.push({ bytes, framing });
+    return this.failure ?? { ok: true, image: { bytes, animated: false } };
   }
 }

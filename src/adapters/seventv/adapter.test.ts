@@ -188,15 +188,16 @@ describe("trending", () => {
 describe("downloadImage", () => {
   const bytes = new Uint8Array([1, 2, 3]);
 
-  test("animated: downloads the best file that fits and hands it to the pipeline", async () => {
+  test("animated: passes the best file and requested framing to the pipeline", async () => {
     const { adapter, calls, processed } = setup({
       [`${API}/emotes/${fx.EMOTE_ID}`]: fx.animatedEmote,
       [`https://cdn.7tv.app/emote/${fx.EMOTE_ID}/2x.webp`]: bytes,
     });
-    const res = await adapter.downloadImage(fx.EMOTE_ID);
-    expect(res.ok).toBe(true);
-    expect(calls[1]!.url).toBe(`https://cdn.7tv.app/emote/${fx.EMOTE_ID}/2x.webp`);
-    expect(processed).toEqual([{ bytes, animated: true }]);
+    const framing = { offset: 75 };
+    const result = await adapter.downloadImage(fx.EMOTE_ID, framing);
+    expect(result.ok).toBe(true);
+    expect(calls[1]?.url).toBe(`https://cdn.7tv.app/emote/${fx.EMOTE_ID}/2x.webp`);
+    expect(processed).toEqual([{ bytes, framing }]);
   });
 
   test("static: prefers the largest PNG", async () => {
@@ -205,8 +206,8 @@ describe("downloadImage", () => {
       [`https://cdn.7tv.app/emote/${fx.STATIC_ID}/4x.png`]: bytes,
     });
     await adapter.downloadImage(fx.STATIC_ID);
-    expect(calls[1]!.url).toBe(`https://cdn.7tv.app/emote/${fx.STATIC_ID}/4x.png`);
-    expect(processed[0]!.animated).toBe(false);
+    expect(calls[1]?.url).toBe(`https://cdn.7tv.app/emote/${fx.STATIC_ID}/4x.png`);
+    expect(processed).toEqual([{ bytes, framing: "full-frame" }]);
   });
 
   test("unknown emote or failed CDN download is unavailable", async () => {

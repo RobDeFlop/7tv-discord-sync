@@ -180,7 +180,7 @@ export class SevenTvAdapter extends SevenTvPort {
       }
       const bytes = new Uint8Array(await res.arrayBuffer());
       operation = "prepare_image";
-      return await this.imagePipeline.prepare(bytes, emote.animated ?? false, framing);
+      return await this.imagePipeline.prepare(bytes, framing);
     } catch (error) {
       return SevenTvAdapter.imageUnavailable(id, operation, Logger.failure(error), operation === "download_cdn");
     }
