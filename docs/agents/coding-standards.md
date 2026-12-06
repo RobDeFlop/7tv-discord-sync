@@ -1,3 +1,3 @@
 # Coding standards
 
-See the authoritative [repository guidelines](../../AGENTS.md#typescript-and-contracts).
+See the [coding standards](../../CODING_STANDARDS.md) and the [TypeScript rules](../../AGENTS.md#typescript-and-contracts).
