@@ -52,9 +52,11 @@ export class SyncCore {
     this.session = new ServerSession(discord, store);
     this.allocator = new SlotAcquisition(sevenTv);
     this.proposals = new RequestedEmoteProposals(sevenTv, this.allocator);
-    const reconciler = new Reconciler([
-      new QuotaShrink(), new SourceSetMirror(sevenTv, this.allocator), new TrendingFill(sevenTv, this.allocator),
-    ]);
+    const reconciler = new Reconciler(
+      new QuotaShrink(),
+      new SourceSetMirror(sevenTv, this.allocator),
+      new TrendingFill(sevenTv, this.allocator),
+    );
     this.scheduler = new SyncScheduler(this.lock, (server, report) =>
       this.session.run(server, report, (synced) => reconciler.reconcile(synced, report)), onSyncFailure);
   }

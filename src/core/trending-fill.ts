@@ -1,5 +1,4 @@
 import type { SevenTvPort } from "../ports/index.ts";
-import { ReconcileStep } from "./reconcile-step.ts";
 import type { SlotAcquisition } from "./slot-acquisition.ts";
 import type { SyncReport } from "./sync-report.ts";
 import type { SyncedServer } from "./synced-server.ts";
@@ -9,15 +8,13 @@ import type { SyncedServer } from "./synced-server.ts";
  * trending order. Never displaces anything. When Trending Fill is off, remove
  * every Trending Fill emote.
  */
-export class TrendingFill extends ReconcileStep {
+export class TrendingFill {
   /** How many trending emotes to ask 7TV for; enough to cover both quotas at the highest boost level. */
   private static readonly CANDIDATES = 150;
 
-  public constructor(private readonly sevenTv: SevenTvPort, private readonly allocator: SlotAcquisition) {
-    super();
-  }
+  public constructor(private readonly sevenTv: SevenTvPort, private readonly allocator: SlotAcquisition) {}
 
-  public override async run(synced: SyncedServer, report: SyncReport): Promise<void> {
+  public async run(synced: SyncedServer, report: SyncReport): Promise<void> {
     if (!synced.state.trending.enabled) {
       await this.removeAll(synced, report);
     } else {

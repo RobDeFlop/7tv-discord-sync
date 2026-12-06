@@ -1,6 +1,5 @@
 import type { SevenTvEmote, SevenTvEmoteId } from "../domain/index.ts";
 import type { SevenTvPort } from "../ports/index.ts";
-import { ReconcileStep } from "./reconcile-step.ts";
 import type { SlotAcquisition } from "./slot-acquisition.ts";
 import type { SyncReport } from "./sync-report.ts";
 import type { SyncedServer } from "./synced-server.ts";
@@ -9,12 +8,10 @@ import type { SyncedServer } from "./synced-server.ts";
  * Mirror the linked user's active set: remove what left it (never Requested
  * Emotes), rename what was renamed, add what is new in set order.
  */
-export class SourceSetMirror extends ReconcileStep {
-  public constructor(private readonly sevenTv: SevenTvPort, private readonly allocator: SlotAcquisition) {
-    super();
-  }
+export class SourceSetMirror {
+  public constructor(private readonly sevenTv: SevenTvPort, private readonly allocator: SlotAcquisition) {}
 
-  public override async run(synced: SyncedServer, report: SyncReport): Promise<void> {
+  public async run(synced: SyncedServer, report: SyncReport): Promise<void> {
     const { state } = synced;
     if (!state.linkedUserId) {
       state.problemLedger.closeSourceSet();
