@@ -1,4 +1,5 @@
 import { logger, Logger, LogLevel } from "../../logger.ts";
+import { MAX_TIMER_DELAY_MS } from "../../time.ts";
 
 /** The slice of a WebSocket the EventAPI client uses. */
 export abstract class EventSocket {
@@ -46,8 +47,47 @@ export interface Dispatch {
 
 export const EVENT_API_URL = "wss://events.7tv.io/v3";
 
+/** EventAPI v3 opcodes this client receives or sends. */
+enum Opcode {
+  Dispatch = 0,
+  Hello = 1,
+  Heartbeat = 2,
+  Reconnect = 4,
+  Error = 6,
+  Subscribe = 35,
+}
+
+/** WebSocket close codes: 1000 is standard, the 4000 range is defined by the EventAPI. */
+enum CloseCode {
+  Normal = 1000,
+  ServerError = 4000,
+  UnknownOperation = 4001,
+  InvalidPayload = 4002,
+  AuthFailure = 4003,
+  AlreadyIdentified = 4004,
+  Maintenance = 4007,
+  Timeout = 4008,
+}
+
 /** Close codes that signal a bug on our side: do not blind-retry. */
-const FATAL_CLOSE = new Set([4001, 4002, 4003, 4004]);
+const FATAL_CLOSE: ReadonlySet<number> = new Set([
+  CloseCode.UnknownOperation,
+  CloseCode.InvalidPayload,
+  CloseCode.AuthFailure,
+  CloseCode.AlreadyIdentified,
+]);
+
+/** Silence after this many heartbeat intervals means the connection is dead. */
+const MISSED_HEARTBEAT_LIMIT = 3;
+/** One line per operation per minute keeps a flapping socket from flooding the log. */
+const LOG_THROTTLE_MS = 60_000;
+/** Reconnect backoff doubles from the base up to the maximum. */
+const RECONNECT_BASE_MS = 1000;
+const RECONNECT_MAX_MS = 60_000;
+/** Jitter shortens a delay by at most this share, so clients do not reconnect in step. */
+const RECONNECT_MIN_JITTER = 0.5;
+/** Five minutes: reconnecting sooner would only meet the same maintenance. */
+const MAINTENANCE_DELAY_MS = 300_000;
 
 export interface EventApiOptions {
   createSocket: (url: string) => EventSocket;
@@ -97,7 +137,9 @@ export class EventApiClient {
 
   private sendSubscribe(type: DispatchType, id: string): void {
     try {
-      this.socket?.send(JSON.stringify({ op: 35, d: { type, condition: { object_id: id } } }));
+      this.socket?.send(
+        JSON.stringify({ op: Opcode.Subscribe, d: { type, condition: { object_id: id } } }),
+      );
     } catch (error) {
       this.logFailure("seventv_socket_failed", "subscribe", Logger.failure(error));
     }
@@ -143,13 +185,13 @@ export class EventApiClient {
       return;
     }
     switch (msg.op) {
-      case 1: {
+      case Opcode.Hello: {
         const interval = EventApiClient.isRecord(msg.d) ? msg.d.heartbeat_interval : undefined;
         if (
           typeof interval !== "number" ||
           !Number.isSafeInteger(interval) ||
           interval <= 0 ||
-          interval * 3 > 2_147_483_647
+          interval * MISSED_HEARTBEAT_LIMIT > MAX_TIMER_DELAY_MS
         ) {
           this.logFailure(
             "seventv_event_invalid",
@@ -165,16 +207,16 @@ export class EventApiClient {
         this.armHeartbeat();
         break;
       }
-      case 2:
+      case Opcode.Heartbeat:
         this.armHeartbeat();
         break;
-      case 0:
+      case Opcode.Dispatch:
         this.dispatch(msg.d);
         break;
-      case 4: // Reconnect
-        this.close(socket, 4000);
+      case Opcode.Reconnect:
+        this.close(socket, CloseCode.ServerError);
         break;
-      case 6: {
+      case Opcode.Error: {
         // EventAPI error packet; never log its text/body.
         const code = EventApiClient.isRecord(msg.d) ? msg.d.code : undefined;
         const details =
@@ -184,6 +226,9 @@ export class EventApiClient {
         this.logFailure("seventv_socket_failed", "server_error", details);
         break;
       }
+      default:
+        // Other opcodes carry nothing this client acts on.
+        break;
     }
   }
 
@@ -234,10 +279,9 @@ export class EventApiClient {
 
   private armHeartbeat(): void {
     if (this.heartbeatTimer) clearTimeout(this.heartbeatTimer);
-    // three missed heartbeats means the connection is dead
     this.heartbeatTimer = setTimeout(() => {
-      if (this.socket) this.close(this.socket, 4008);
-    }, this.lastInterval * 3);
+      if (this.socket) this.close(this.socket, CloseCode.Timeout);
+    }, this.lastInterval * MISSED_HEARTBEAT_LIMIT);
     this.heartbeatTimer.unref();
   }
 
@@ -257,7 +301,7 @@ export class EventApiClient {
     if (this.heartbeatTimer) clearTimeout(this.heartbeatTimer);
     this.heartbeatTimer = null;
     if (!this.running) return;
-    if (code !== 1000 && code !== 4000) {
+    if (code !== CloseCode.Normal && code !== CloseCode.ServerError) {
       this.logFailure(
         "seventv_socket_failed",
         "closed",
@@ -271,15 +315,15 @@ export class EventApiClient {
     // The socket can deliver malformed frames and emit errors repeatedly while reconnecting.
     const now = performance.now();
     const previous = this.lastLog.get(operation);
-    if (previous !== undefined && now - previous < 60_000) return;
+    if (previous !== undefined && now - previous < LOG_THROTTLE_MS) return;
     this.lastLog.set(operation, now);
-    logger.write(LogLevel.warn, `${event} operation=${operation} ${details}`);
+    logger.write(LogLevel.Warn, `${event} operation=${operation} ${details}`);
   }
 
   private scheduleReconnect(code?: number): void {
-    const base = Math.min(60_000, 1000 * 2 ** this.attempt) * (0.5 + Math.random() / 2);
-    // maintenance: wait at least 5 minutes
-    const delay = code === 4007 ? Math.max(base, 300_000) : base;
+    const jitter = RECONNECT_MIN_JITTER + Math.random() * (1 - RECONNECT_MIN_JITTER);
+    const base = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** this.attempt) * jitter;
+    const delay = code === CloseCode.Maintenance ? Math.max(base, MAINTENANCE_DELAY_MS) : base;
     this.attempt++;
     this.timer = setTimeout(() => {
       this.timer = null;

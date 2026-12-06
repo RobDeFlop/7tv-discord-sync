@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import type { APIEmbed } from "discord.js";
 import { Command, SyncCore } from "../core/index.ts";
 import type { ServerId } from "../domain/index.ts";
-import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { FakeDiscord, FakeSevenTv, FakeStore, noOp } from "../testing/fakes.ts";
 import { DiscordPort } from "../ports/index.ts";
 import { EmoteAddInteraction, type EmoteAddAction } from "./emote-add-interaction.ts";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
@@ -483,7 +483,7 @@ describe("commands translate to core calls", () => {
 
   test("a missing required option gets a refusal, not a generic failure", async () => {
     const { run, events } = setup();
-    const logged = spyOn(console, "warn").mockImplementation(() => {});
+    const logged = spyOn(console, "warn").mockImplementation(noOp);
     try {
       for (const [path, option] of [
         ["emote add", "link"],
@@ -626,7 +626,7 @@ describe("commands translate to core calls", () => {
     const expired = new FakeRequest("sync", {}, S, true, now - 14 * 60_000);
     const failed = new FakeRequest("sync", {}, S, true, now);
     failed.editError = new Error("interaction token private-token");
-    const logs = spyOn(console, "error").mockImplementation(() => {});
+    const logs = spyOn(console, "error").mockImplementation(noOp);
     const clock = spyOn(Date, "now");
     try {
       await Promise.all([registry.handle(expired), registry.handle(failed)]);

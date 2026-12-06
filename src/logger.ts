@@ -1,8 +1,8 @@
 export enum LogLevel {
-  debug,
-  info,
-  warn,
-  error,
+  Debug,
+  Info,
+  Warn,
+  Error,
 }
 
 /** Where formatted lines go. `console` satisfies it; tests pass a recorder instead. */
@@ -14,6 +14,9 @@ export interface LogSink {
 }
 
 export class Logger {
+  /** Longer identifiers are cut so one field cannot swamp a log line. */
+  private static readonly FIELD_MAX_LENGTH = 80;
+
   public constructor(
     private readonly minimum: LogLevel,
     private readonly sink: LogSink = console,
@@ -32,24 +35,28 @@ export class Logger {
     const line = `${new Date().toISOString()} ${LogLevel[level].toUpperCase()} ${message}`;
 
     switch (level) {
-      case LogLevel.debug:
+      case LogLevel.Debug:
         this.sink.debug(line);
         break;
-      case LogLevel.info:
+      case LogLevel.Info:
         this.sink.info(line);
         break;
-      case LogLevel.warn:
+      case LogLevel.Warn:
         this.sink.warn(line);
         break;
-      case LogLevel.error:
+      case LogLevel.Error:
         this.sink.error(line);
         break;
+      default: {
+        const unreachable: never = level;
+        throw new Error(`Unknown log level ${String(unreachable)}`);
+      }
     }
   }
 
   /** Keep known non-secret identifiers within a single field, including on malformed input. */
   public static field(value: string): string {
-    return value.replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 80) || "unknown";
+    return value.replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, Logger.FIELD_MAX_LENGTH) || "unknown";
   }
 
   /** Never log error names supplied on the instance, messages, stacks, URLs or SDK request data. */
@@ -87,13 +94,13 @@ export class Logger {
   private static parseLevel(value: string | undefined): LogLevel {
     switch (value?.toLowerCase()) {
       case "debug":
-        return LogLevel.debug;
+        return LogLevel.Debug;
       case "warn":
-        return LogLevel.warn;
+        return LogLevel.Warn;
       case "error":
-        return LogLevel.error;
+        return LogLevel.Error;
       default:
-        return LogLevel.info;
+        return LogLevel.Info;
     }
   }
 }

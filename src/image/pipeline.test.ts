@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { SquareCropWindow } from "../domain/index.ts";
 import { ImagePipeline } from "./pipeline.ts";
 import { DiscordPort } from "../ports/index.ts";
+import { noOp } from "../testing/fakes.ts";
 
 const LIMIT = DiscordPort.EMOJI_MAX_BYTES;
 
@@ -351,7 +352,7 @@ describe("ImagePipeline", () => {
   });
 
   test("reports unavailable for bytes that are not an image", async () => {
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const warn = spyOn(console, "warn").mockImplementation(noOp);
     try {
       const result = await new ImagePipeline().prepare(new TextEncoder().encode("not an image"));
       expect(result).toEqual({ ok: false, reason: "unavailable" });

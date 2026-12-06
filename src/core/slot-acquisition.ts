@@ -175,7 +175,7 @@ export class SlotAcquisition {
       ? {
           kind: "too-large",
           sevenTvEmoteId: emote.id,
-          message: `${emote.name} is still over ${DiscordPort.EMOJI_MAX_BYTES / 1024} KB after conversion and was skipped.`,
+          message: `${emote.name} is still over ${DiscordPort.EMOJI_MAX_KB} KB after conversion and was skipped.`,
         }
       : {
           kind: "skipped",

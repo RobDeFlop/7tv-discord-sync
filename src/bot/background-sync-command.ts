@@ -29,7 +29,7 @@ export abstract class BackgroundSyncCommand extends SlashCommand {
     const observer = this.feedback.privateReply(request);
     void this.schedule(server, request, observer).catch(async (error: unknown) => {
       logger.write(
-        LogLevel.error,
+        LogLevel.Error,
         `sync_failed operation=request server=${Logger.field(server)} ${Logger.failure(error)}`,
       );
       await observer(server, {
@@ -43,7 +43,9 @@ export abstract class BackgroundSyncCommand extends SlashCommand {
   }
 
   /** Throw `SlashOptionError` for a bad option; runs before the acknowledgement so a refusal queues no sync. */
-  protected validate(_request: SlashRequest): void {}
+  protected validate(_request: SlashRequest): void {
+    // Commands without options to check accept every request.
+  }
 
   protected abstract schedule(
     server: ServerId,

@@ -56,12 +56,12 @@ export class RemoveEmoteCommand extends Command {
               : null;
         }
         logger.write(
-          LogLevel.warn,
+          LogLevel.Warn,
           `source_set_check_failed operation=${operation} ${fields} reason=not_found`,
         );
       } catch (error) {
         logger.write(
-          LogLevel.warn,
+          LogLevel.Warn,
           `source_set_check_failed operation=${operation} ${fields} ${Logger.failure(error)}`,
         );
       }

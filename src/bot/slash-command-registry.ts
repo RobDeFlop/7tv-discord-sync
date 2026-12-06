@@ -107,6 +107,10 @@ export class SlashCommandRegistry {
           type: ApplicationCommandOptionType.Channel,
           channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement],
         };
+      default: {
+        const unreachable: never = o.type;
+        throw new Error(`Unknown slash option type ${String(unreachable)}`);
+      }
     }
   }
 }

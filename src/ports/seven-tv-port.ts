@@ -61,8 +61,12 @@ export abstract class SevenTvPort {
   }
 
   /** Hook: the first listener subscribed, so a real implementation can start watching. */
-  protected onFirstListener(): void {}
+  protected onFirstListener(): void {
+    // Implementations without a live feed have nothing to start.
+  }
 
   /** Hook: the last listener left, so a real implementation can stop watching. */
-  protected onNoListeners(): void {}
+  protected onNoListeners(): void {
+    // Implementations without a live feed have nothing to stop.
+  }
 }

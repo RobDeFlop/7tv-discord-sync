@@ -3,7 +3,7 @@ import { RateLimitError } from "../adapters/discord/write-queue.ts";
 import { ConfigureLogChannelCommand, SyncCore } from "../core/index.ts";
 import { MAX_CONCURRENT_RECONCILES } from "../core/sync-scheduler.ts";
 import type { ServerId } from "../domain/index.ts";
-import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { FakeDiscord, FakeSevenTv, FakeStore, noOp } from "../testing/fakes.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
 import { logger, Logger, LogLevel } from "../logger.ts";
@@ -19,7 +19,7 @@ function setup() {
   const store = new FakeStore();
   const core = new SyncCore(sevenTv, discord, store, (server, operation, error) => {
     logger.write(
-      LogLevel.error,
+      LogLevel.Error,
       `sync_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`,
     );
   });
@@ -66,7 +66,7 @@ describe("server events", () => {
     const reconcile = spyOn(discord, "listEmojis").mockRejectedValueOnce(
       new TypeError("private detail"),
     );
-    const errors = spyOn(console, "error").mockImplementation(() => {});
+    const errors = spyOn(console, "error").mockImplementation(noOp);
     try {
       await events.emojiChanged(A);
       expect(errors.mock.calls).toEqual([

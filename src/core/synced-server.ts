@@ -140,7 +140,7 @@ export class SyncedServer {
         await this.erase(staged);
       } catch (cleanupCause) {
         logger.write(
-          LogLevel.warn,
+          LogLevel.Warn,
           `replacement_orphaned server=${Logger.field(this.id)} emoji=${Logger.field(staged.id)}`,
         );
         return { kind: "kept-original-with-orphan", cause, orphan: staged, cleanupCause };

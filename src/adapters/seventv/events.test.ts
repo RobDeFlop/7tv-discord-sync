@@ -3,7 +3,7 @@ import type { SevenTvChange } from "../../ports/index.ts";
 import { SevenTvAdapter } from "./adapter.ts";
 import { EventSocket } from "./events.ts";
 import { SET_ID, USER_ID, emoteSet, sevenTvUser, userWithoutSet } from "./fixtures.ts";
-import { FakeImagePipeline } from "../../testing/fakes.ts";
+import { FakeImagePipeline, noOp } from "../../testing/fakes.ts";
 import { defined } from "../../testing/assert.ts";
 
 class FakeSocket extends EventSocket {
@@ -107,7 +107,7 @@ test("malformed EventAPI frames and socket errors are logged without dropping la
   await t.adapter.getUser(USER_ID);
   const off = t.listen();
   const socket = defined(t.sockets[0]);
-  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const warn = spyOn(console, "warn").mockImplementation(noOp);
   try {
     socket.onmessage?.({ data: "malformed {JSON" });
     socket.receive(null);
@@ -214,7 +214,7 @@ test("failed 7TV polls report the operation and continue polling watched objects
   await t.adapter.getUser(USER_ID);
   await t.adapter.getSet(SET_ID);
   const off = t.listen();
-  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const warn = spyOn(console, "warn").mockImplementation(noOp);
   try {
     t.users.set(USER_ID, { ...sevenTvUser, connections: [null] });
     t.sets.set(SET_ID, { ...emoteSet, emotes: [] });

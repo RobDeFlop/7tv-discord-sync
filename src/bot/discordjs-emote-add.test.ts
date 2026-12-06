@@ -15,6 +15,7 @@ import { DiscordJsSlashRequest } from "./discordjs-bot.ts";
 import { DiscordJsEmoteAddInteraction } from "./discordjs-emote-add.ts";
 import type { EmoteAddButtonKind } from "./emote-add-interaction.ts";
 import { defined } from "../testing/assert.ts";
+import { noOp } from "../testing/fakes.ts";
 
 const preview = {
   kind: "ready",
@@ -34,7 +35,7 @@ test.each([true, false])(
       deferReply: mock(async (_options: { flags: MessageFlags }) => {
         interaction.deferred = true;
       }),
-      editReply: mock(async (_options: InteractionEditReplyOptions) => {}),
+      editReply: mock(async (_options: InteractionEditReplyOptions) => noOp()),
     };
     const request = new DiscordJsSlashRequest(
       interaction as unknown as ChatInputCommandInteraction,
@@ -169,8 +170,8 @@ test("framing edits replace the private attachment and controls, including when 
   const button = row
     .toJSON()
     .components.find((component) => "label" in component && component.label === "Crop to square");
-  const editReply = mock(async (_options: InteractionEditReplyOptions) => {});
-  const update = mock(async (_options: InteractionEditReplyOptions) => {});
+  const editReply = mock(async (_options: InteractionEditReplyOptions) => noOp());
+  const update = mock(async (_options: InteractionEditReplyOptions) => noOp());
   const toggle = DiscordJsEmoteAddInteraction.from({
     isButton: () => true,
     customId: button && "custom_id" in button ? button.custom_id : undefined,
@@ -210,7 +211,7 @@ test("the Choose name button opens a prefilled modal, and its submission routes 
   const row = DiscordJsEmoteAddInteraction.previewReply(preview, true).components?.[0];
   if (!(row instanceof ActionRowBuilder)) throw new Error("Expected emote preview buttons");
   const button = row.toJSON().components[1];
-  const showModal = mock(async (_modal: ModalBuilder) => {});
+  const showModal = mock(async (_modal: ModalBuilder) => noOp());
   const chooseName = DiscordJsEmoteAddInteraction.from({
     customId: "custom_id" in button ? button.custom_id : undefined,
     isButton: () => true,
@@ -226,7 +227,7 @@ test("the Choose name button opens a prefilled modal, and its submission routes 
   expect(label.component.value).toBe(preview.originalName);
 
   const getTextInputValue = mock((_id: string) => "poggers");
-  const reply = mock(async (_options: InteractionReplyOptions) => {});
+  const reply = mock(async (_options: InteractionReplyOptions) => noOp());
   const submission = DiscordJsEmoteAddInteraction.from({
     customId: form.custom_id,
     appPermissions: new PermissionsBitField(PermissionFlagsBits.EmbedLinks),

@@ -22,9 +22,15 @@ class RecordingSink implements LogSink {
 }
 
 test("write sends one timestamped message to the matching sink method", () => {
+  const levels = {
+    debug: LogLevel.Debug,
+    info: LogLevel.Info,
+    warn: LogLevel.Warn,
+    error: LogLevel.Error,
+  } as const;
   for (const method of ["debug", "info", "warn", "error"] as const) {
     const sink = new RecordingSink();
-    new Logger(LogLevel.debug, sink).write(LogLevel[method], "example operation=logger_test");
+    new Logger(LogLevel.Debug, sink).write(levels[method], "example operation=logger_test");
     expect(sink.lines).toEqual([
       expect.stringMatching(
         new RegExp(
@@ -52,25 +58,25 @@ test("failure diagnostics include only classes and numeric metadata, without eva
 
 test("write drops messages below the minimum level", () => {
   const sink = new RecordingSink();
-  const logger = new Logger(LogLevel.warn, sink);
-  logger.write(LogLevel.info, "example operation=hidden");
-  logger.write(LogLevel.warn, "example operation=retrying");
+  const logger = new Logger(LogLevel.Warn, sink);
+  logger.write(LogLevel.Info, "example operation=hidden");
+  logger.write(LogLevel.Warn, "example operation=retrying");
   expect(sink.lines).toHaveLength(1);
   expect(sink.lines[0]).toContain("operation=retrying");
 });
 
 test("fromEnv reads the level case insensitively and defaults to info", () => {
   const cases: [string | undefined, LogLevel[]][] = [
-    ["WARN", [LogLevel.warn, LogLevel.error]],
-    ["debug", [LogLevel.debug, LogLevel.info, LogLevel.warn, LogLevel.error]],
-    ["error", [LogLevel.error]],
-    [undefined, [LogLevel.info, LogLevel.warn, LogLevel.error]],
-    ["unknown", [LogLevel.info, LogLevel.warn, LogLevel.error]],
+    ["WARN", [LogLevel.Warn, LogLevel.Error]],
+    ["debug", [LogLevel.Debug, LogLevel.Info, LogLevel.Warn, LogLevel.Error]],
+    ["error", [LogLevel.Error]],
+    [undefined, [LogLevel.Info, LogLevel.Warn, LogLevel.Error]],
+    ["unknown", [LogLevel.Info, LogLevel.Warn, LogLevel.Error]],
   ];
   for (const [value, expected] of cases) {
     const sink = new RecordingSink();
     const logger = Logger.fromEnv({ LOG_LEVEL: value }, sink);
-    for (const level of [LogLevel.debug, LogLevel.info, LogLevel.warn, LogLevel.error]) {
+    for (const level of [LogLevel.Debug, LogLevel.Info, LogLevel.Warn, LogLevel.Error]) {
       logger.write(level, "example operation=level_check");
     }
     expect(sink.lines).toHaveLength(expected.length);

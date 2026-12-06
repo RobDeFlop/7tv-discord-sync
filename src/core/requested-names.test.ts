@@ -454,8 +454,8 @@ describe("Requested Emote proposal and confirmation", () => {
     discord.removeEmojiByHand(S, existing.id);
     sevenTv.setImageSize("a", 1024);
     await core.reconcile(S);
-    const [replacement] = discord.emojis(S);
-    expect(replacement?.id).not.toBe(existing.id);
+    const [recreated] = discord.emojis(S);
+    expect(recreated?.id).not.toBe(existing.id);
     const result = await core.addEmote(S, prepared, "Wave");
     expect(result.changes).toEqual([]);
     expect(result.feedback[0]?.reason).toBe("emote-promotion-unavailable");

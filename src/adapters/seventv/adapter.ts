@@ -1,3 +1,4 @@
+import { constants } from "node:http2";
 import {
   InvalidLinkError,
   type EmoteFraming,
@@ -25,6 +26,9 @@ import {
   sourceUrl,
   type ApiEmote,
 } from "./mapping.ts";
+
+/** Five minutes: polling only backs up the EventAPI, so it stays light on 7TV. */
+const DEFAULT_POLL_INTERVAL_MS = 300_000;
 
 const API = "https://7tv.io/v3";
 const SEARCH_PAGE_SIZE = 100;
@@ -185,7 +189,7 @@ export class SevenTvAdapter extends SevenTvPort {
           ? cause
           : new SevenTvSearchError("7TV search failed", status, { cause });
       logger.write(
-        LogLevel.warn,
+        LogLevel.Warn,
         `seventv_search_failed operation=${nameOnly ? "exact_name" : "trending"} page=${page} ${Logger.failure(error)}`,
       );
       throw error;
@@ -208,7 +212,10 @@ export class SevenTvAdapter extends SevenTvPort {
     try {
       const res = await this.http(url, { redirect: "error" });
       if (!res.ok) {
-        const retryable = res.status === 408 || res.status === 429 || res.status >= 500;
+        const retryable =
+          res.status === constants.HTTP_STATUS_REQUEST_TIMEOUT ||
+          res.status === constants.HTTP_STATUS_TOO_MANY_REQUESTS ||
+          res.status >= constants.HTTP_STATUS_INTERNAL_SERVER_ERROR;
         return SevenTvAdapter.imageUnavailable(id, operation, `status=${res.status}`, retryable);
       }
       const bytes = new Uint8Array(await res.arrayBuffer());
@@ -231,7 +238,7 @@ export class SevenTvAdapter extends SevenTvPort {
     retryable = false,
   ): ImageResult {
     logger.write(
-      LogLevel.warn,
+      LogLevel.Warn,
       `seventv_image_unavailable operation=${operation} emote=${Logger.field(id)} retryable=${retryable} ${details}`,
     );
     return { ok: false, reason: retryable ? "retryable" : "unavailable" };
@@ -282,10 +289,10 @@ export class SevenTvAdapter extends SevenTvPort {
     const fields = `operation=${operation} object=${Logger.field(id)}`;
     try {
       const result = await this.getJson(url, valid);
-      if (!result) logger.write(LogLevel.warn, `seventv_poll_failed ${fields} reason=not_found`);
+      if (!result) logger.write(LogLevel.Warn, `seventv_poll_failed ${fields} reason=not_found`);
       return result;
     } catch (error) {
-      logger.write(LogLevel.warn, `seventv_poll_failed ${fields} ${Logger.failure(error)}`);
+      logger.write(LogLevel.Warn, `seventv_poll_failed ${fields} ${Logger.failure(error)}`);
       return null;
     }
   }
@@ -309,12 +316,12 @@ export class SevenTvAdapter extends SevenTvPort {
       for (const id of this.watchedSets.keys()) this.events.watch("emote_set.update", id);
       this.events.start();
     }
-    const interval = this.opts.pollIntervalMs ?? 5 * 60_000;
+    const interval = this.opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     if (interval > 0) {
       this.pollTimer = setInterval(() => {
         void this.pollOnce().catch((error: unknown) =>
           logger.write(
-            LogLevel.error,
+            LogLevel.Error,
             `seventv_poll_failed operation=poll_round ${Logger.failure(error)}`,
           ),
         );
@@ -354,7 +361,11 @@ export class SevenTvAdapter extends SevenTvPort {
     try {
       const res = await this.http(url);
       status = res.status;
-      if (status === 404 || status === 400) return null;
+      if (
+        status === constants.HTTP_STATUS_NOT_FOUND ||
+        status === constants.HTTP_STATUS_BAD_REQUEST
+      )
+        return null;
       if (!res.ok) throw new SevenTvRequestError("7TV request returned an HTTP error", status);
       const json: unknown = await res.json().catch((cause: unknown) => {
         if (cause instanceof SyntaxError)

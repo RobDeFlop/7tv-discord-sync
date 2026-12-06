@@ -20,11 +20,14 @@ interface Lane {
 
 /** Serial write queue per key (Server). Retries 429s in the background. */
 export class WriteQueue {
+  /** Bounds how long one rate-limited write can hold back the rest of its Server's queue. */
+  private static readonly DEFAULT_MAX_ATTEMPTS = 5;
+
   private readonly lanes = new Map<string, Lane>();
   private readonly maxAttempts: number;
 
   public constructor(opts: { maxAttempts?: number } = {}) {
-    this.maxAttempts = opts.maxAttempts ?? 5;
+    this.maxAttempts = opts.maxAttempts ?? WriteQueue.DEFAULT_MAX_ATTEMPTS;
   }
 
   public enqueue<T>(key: string, task: () => Promise<T>): Promise<T> {
@@ -35,9 +38,9 @@ export class WriteQueue {
     }
     const l = lane;
     const promise = new Promise<T>((resolve, reject) => {
-      l.jobs.push(async (lane) => {
+      l.jobs.push(async (activeLane) => {
         try {
-          const result = await this.attempt(lane, task);
+          const result = await this.attempt(activeLane, task);
           return () => resolve(result);
         } catch (error) {
           return () => reject(error);
@@ -56,7 +59,8 @@ export class WriteQueue {
   private async drain(lane: Lane): Promise<void> {
     lane.running = true;
     for (let job = lane.jobs[0]; job; job = lane.jobs[0]) {
-      const settle = await job(lane);
+      const running: Promise<() => void> = job(lane);
+      const settle = await running;
       lane.jobs.shift();
       settle();
     }

@@ -33,7 +33,7 @@ export class GatewayEvents {
       await this.core.removeServer(server);
     } catch (error) {
       logger.write(
-        LogLevel.error,
+        LogLevel.Error,
         `server_remove_failed operation=remove_state server=${Logger.field(server)} ${Logger.failure(error)}`,
       );
     }
@@ -73,7 +73,7 @@ export class GatewayEvents {
 
   /** Wait for ready work and 7TV event delivery, without waiting for backoff timers. */
   public async idle(): Promise<void> {
-    while (this.changeScan) await this.changeScan;
+    while (this.changeScan !== undefined) await this.changeScan;
     await this.core.syncIdle();
   }
 
@@ -99,7 +99,7 @@ export class GatewayEvents {
           for (const server of targets) if (present.has(server)) this.queue(server);
         } catch (error) {
           logger.write(
-            LogLevel.error,
+            LogLevel.Error,
             `seventv_change_failed operation=find_targets ${Logger.failure(error)}`,
           );
         }
@@ -112,7 +112,7 @@ export class GatewayEvents {
   private queue(server: ServerId): void {
     void this.core.reconcile(server, this.deliveries, "automatic").catch((error: unknown) => {
       logger.write(
-        LogLevel.error,
+        LogLevel.Error,
         `sync_failed operation=schedule server=${Logger.field(server)} ${Logger.failure(error)}`,
       );
     });

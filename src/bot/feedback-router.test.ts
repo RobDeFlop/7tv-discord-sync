@@ -3,7 +3,7 @@ import type { APIEmbed } from "discord.js";
 import type { Change } from "../domain/index.ts";
 import { FakeLogChannel } from "../testing/bot-fakes.ts";
 import { SyncCore } from "../core/index.ts";
-import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { FakeDiscord, FakeSevenTv, FakeStore, noOp } from "../testing/fakes.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { defined } from "../testing/assert.ts";
 
@@ -20,7 +20,7 @@ test("a failed Discord request logs the operation and numeric diagnostics, not t
     requestBody: { token: "private-token" },
   });
   spyOn(channel, "send").mockRejectedValue(error);
-  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const logged = spyOn(console, "error").mockImplementation(noOp);
   try {
     const router = new FeedbackRouter(
       new SyncCore(new FakeSevenTv(), new FakeDiscord(), store),

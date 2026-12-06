@@ -29,6 +29,7 @@ export class ServerQuotas {
   public static readonly ALL: ReadonlyArray<Quota> = ["static", "animated"];
 
   /** Discord's emoji slots per quota by boost level (0 to 3). */
+  // biome-ignore lint/style/noMagicNumbers: a table of values that the constant's name explains.
   private static readonly SLOTS_BY_BOOST_LEVEL: ReadonlyArray<number> = [50, 100, 150, 250];
 
   public constructor(public readonly boostLevel: number) {}

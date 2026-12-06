@@ -408,3 +408,8 @@ export class FakeImagePipeline extends ImagePipeline {
     return this.failure ?? { ok: true, image: { bytes, animated: false } };
   }
 }
+
+/** Stands in for a callback or silenced method when a test only cares that it was called, if at all. */
+export function noOp(): void {
+  // Intentionally empty.
+}

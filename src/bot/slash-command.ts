@@ -54,7 +54,7 @@ export abstract class SlashCommand {
       if (err instanceof SlashOptionError) {
         // Discord enforces required options and choices, so this points to stale command registration or a wrong option name.
         logger.write(
-          LogLevel.warn,
+          LogLevel.Warn,
           `slash_option_rejected command=${Logger.field(this.path)} server=${Logger.field(server)} reason=${Logger.field(err.message)}`,
         );
         return request.reply({ kind: "embed", embed: FeedbackRouter.refusal(err.message) });
@@ -62,7 +62,7 @@ export abstract class SlashCommand {
       if (err instanceof DomainError)
         return request.reply({ kind: "embed", embed: FeedbackRouter.card([err.toFeedback()]) });
       logger.write(
-        LogLevel.error,
+        LogLevel.Error,
         `slash_command_failed operation=run_command command=${Logger.field(this.path)} server=${Logger.field(server)} ${Logger.failure(err)}`,
       );
       await request.reply({

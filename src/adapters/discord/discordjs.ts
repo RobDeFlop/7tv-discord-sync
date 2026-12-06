@@ -1,3 +1,4 @@
+import { constants } from "node:http2";
 import {
   Client,
   GatewayIntentBits,
@@ -6,6 +7,7 @@ import {
   type Guild,
 } from "discord.js";
 import type { DiscordEmoji, EmojiImage, ServerId } from "../../domain/index.ts";
+import { MAX_TIMER_DELAY_MS, MS_PER_SECOND } from "../../time.ts";
 import { logger, Logger, LogLevel } from "../../logger.ts";
 import { DiscordAdapter } from "./discord-adapter.ts";
 import { GuildGateway, GuildProvider } from "./guild-gateway.ts";
@@ -41,9 +43,9 @@ export class DiscordJsGuild extends GuildGateway {
       const url = this.guild.client.rest.cdn.emoji(id, { extension: animated ? "gif" : "png" });
       const response = await this.http(url, { redirect: "error" });
       if (response.ok) return { bytes: new Uint8Array(await response.arrayBuffer()), animated };
-      logger.write(LogLevel.warn, `discord_image_unavailable ${fields} status=${response.status}`);
+      logger.write(LogLevel.Warn, `discord_image_unavailable ${fields} status=${response.status}`);
     } catch (error) {
-      logger.write(LogLevel.warn, `discord_image_unavailable ${fields} ${Logger.failure(error)}`);
+      logger.write(LogLevel.Warn, `discord_image_unavailable ${fields} ${Logger.failure(error)}`);
     }
     return null;
   }
@@ -78,6 +80,9 @@ export class DiscordJsGuild extends GuildGateway {
     return { id: e.id, name: e.name ?? "", animated: e.animated ?? false };
   }
 
+  /** Used when a 429 names no usable wait, so the retry does not hit Discord immediately. */
+  private static readonly FALLBACK_RETRY_DELAY_MS = 1000;
+
   private static async mapRateLimit<T>(call: () => Promise<T>): Promise<T> {
     try {
       return await call();
@@ -88,10 +93,10 @@ export class DiscordJsGuild extends GuildGateway {
         error !== null &&
         typeof error === "object" &&
         "status" in error &&
-        error.status === 429
+        error.status === constants.HTTP_STATUS_TOO_MANY_REQUESTS
       ) {
         const seconds = "retryAfter" in error ? error.retryAfter : undefined;
-        const ms = typeof seconds === "number" ? seconds * 1000 : undefined;
+        const ms = typeof seconds === "number" ? seconds * MS_PER_SECOND : undefined;
         throw new RateLimitError(DiscordJsGuild.retryDelay(ms), { cause: error });
       }
       throw error;
@@ -99,7 +104,9 @@ export class DiscordJsGuild extends GuildGateway {
   }
 
   private static retryDelay(ms: number | undefined): number {
-    return ms !== undefined && ms >= 0 && ms <= 2_147_483_647 ? ms : 1000;
+    return ms !== undefined && ms >= 0 && ms <= MAX_TIMER_DELAY_MS
+      ? ms
+      : DiscordJsGuild.FALLBACK_RETRY_DELAY_MS;
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { InvalidLinkError } from "../../domain/index.ts";
-import { FakeImagePipeline } from "../../testing/fakes.ts";
+import { FakeImagePipeline, noOp } from "../../testing/fakes.ts";
 import { SevenTvAdapter, SevenTvRequestError, SevenTvSearchError } from "./adapter.ts";
 import {
   EMOTE_ID,
@@ -220,11 +220,14 @@ describe("trending", () => {
   });
 
   test("pages until the limit is reached and truncates", async () => {
-    const page = (n: number) => ({
+    const page = (pageNumber: number) => ({
       data: {
         emotes: {
           count: 300,
-          items: Array.from({ length: 100 }, (_, i) => ({ ...staticEmote, id: `E${n}-${i}` })),
+          items: Array.from({ length: 100 }, (_, i) => ({
+            ...staticEmote,
+            id: `E${pageNumber}-${i}`,
+          })),
         },
       },
     });
@@ -289,7 +292,7 @@ describe("downloadImage", () => {
         host: { ...animatedEmote.host, url: "//other.invalid/emote/x" },
       },
     });
-    const logged = spyOn(console, "warn").mockImplementation(() => {});
+    const logged = spyOn(console, "warn").mockImplementation(noOp);
     try {
       expect(await adapter.downloadImage(EMOTE_ID)).toEqual({
         ok: false,

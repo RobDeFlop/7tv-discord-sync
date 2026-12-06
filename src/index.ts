@@ -11,7 +11,7 @@ try {
   const configFields =
     error instanceof MissingConfigError ? ` missing=${error.variables.join(",")}` : "";
   logger.write(
-    LogLevel.error,
+    LogLevel.Error,
     `startup_failed operation=${operation} ${Logger.failure(error)}${configFields}`,
   );
   process.exit(1);

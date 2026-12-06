@@ -60,7 +60,9 @@ export class SyncCore {
     private readonly sevenTv: SevenTvPort,
     private readonly discord: DiscordPort,
     private readonly store: StorePort,
-    onSyncFailure: SyncFailure = () => {},
+    onSyncFailure: SyncFailure = () => {
+      // Reporting is optional for callers; production passes a logger in src/bot/application.ts.
+    },
   ) {
     this.session = new ServerSession(discord, store);
     this.allocator = new SlotAcquisition(sevenTv);
@@ -93,7 +95,7 @@ export class SyncCore {
       emote = await this.sevenTv.findEmoteByExactName(name);
     } catch (error) {
       logger.write(
-        LogLevel.warn,
+        LogLevel.Warn,
         `emote_search_unavailable operation=prepare_preview server=${Logger.field(server)} ${Logger.failure(error)}`,
       );
       return {
@@ -188,10 +190,15 @@ export class SyncCore {
             : undefined;
         return { result, completion };
       })
-      .then(async ({ result, completion, cancelled }) => {
-        if (!completion && observer)
-          await observer(server, { kind: cancelled ? "cancelled" : "finished", result });
-        return { result, completion };
+      .then(async (outcome) => {
+        if (!outcome.completion && observer) {
+          const notified: Promise<void> = observer(server, {
+            kind: outcome.cancelled ? "cancelled" : "finished",
+            result: outcome.result,
+          });
+          await notified;
+        }
+        return { result: outcome.result, completion: outcome.completion };
       });
     this.commandTasks.add(committed);
     const remove = () => this.commandTasks.delete(committed);
@@ -246,7 +253,7 @@ export class SyncCore {
 
   public removeServer(server: ServerId): Promise<void> {
     const running = this.removals.get(server);
-    if (running) return running;
+    if (running !== undefined) return running;
     this.scheduler.cancel(server);
     const removal = this.lock
       .run(server, () => this.store.remove(server))

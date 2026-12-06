@@ -18,7 +18,9 @@ export class RateLimitError extends Error {
 
 export abstract class DiscordPort {
   /** Discord rejects emoji uploads of 256 KB or more. */
-  public static readonly EMOJI_MAX_BYTES = 256 * 1024;
+  public static readonly EMOJI_MAX_KB = 256;
+  private static readonly BYTES_PER_KB = 1024;
+  public static readonly EMOJI_MAX_BYTES = DiscordPort.EMOJI_MAX_KB * DiscordPort.BYTES_PER_KB;
 
   /** The Server's current boost level (0 to 3). */
   public abstract getBoostLevel(server: ServerId): Promise<number>;

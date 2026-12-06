@@ -6,13 +6,14 @@ import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmoteAddInteraction, type EmoteAddAction } from "./emote-add-interaction.ts";
 import { EmoteAddPreviews } from "./emote-add-previews.ts";
 import type { EmoteAddPreview, SlashReply } from "./slash-request.ts";
+import { noOp } from "../testing/fakes.ts";
 
 class Interaction extends EmoteAddInteraction {
-  public readonly reply = mock(async (_embed: APIEmbed) => {});
-  public readonly showNameForm = mock(async (_originalName: string) => {});
-  public readonly defer = mock(async () => {});
-  public readonly showPreviewUpdating = mock(async () => {});
-  public readonly updatePreview = mock(async (_reply: SlashReply) => {});
+  public readonly reply = mock(async (_embed: APIEmbed) => noOp());
+  public readonly showNameForm = mock(async (_originalName: string) => noOp());
+  public readonly defer = mock(async () => noOp());
+  public readonly showPreviewUpdating = mock(async () => noOp());
+  public readonly updatePreview = mock(async (_reply: SlashReply) => noOp());
 
   public constructor(
     public readonly previewId: string,

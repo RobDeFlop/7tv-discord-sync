@@ -1,4 +1,5 @@
 import type { FeedbackMessage, ServerId, ServerStatus, SyncResult } from "../domain/index.ts";
+import { MS_PER_SECOND } from "../time.ts";
 import { RateLimitError } from "../ports/index.ts";
 import type { ServerLock } from "./server-lock.ts";
 import { SyncReport } from "./sync-report.ts";
@@ -73,6 +74,10 @@ interface ServerLane {
 /** Coalesces Server work, limits active reconciles, and publishes results outside the Server lock. */
 export class SyncScheduler {
   private static readonly MAX_BACKOFF_MS = 300_000;
+  /** Keeps each stored status line short enough for several to fit in one reply. */
+  private static readonly STATUS_TEXT_MAX = 240;
+  /** The status summary shows the highlights of a sync, not its whole feedback. */
+  private static readonly STATUS_MESSAGE_MAX = 6;
   private readonly lanes = new Map<ServerId, ServerLane>();
   private readonly latest = new Map<ServerId, NonNullable<ServerStatus["lastSync"]>>();
   private readonly working = new Set<Promise<void>>();
@@ -265,7 +270,7 @@ export class SyncScheduler {
     const result = batch.report.toResult();
     result.feedback.unshift({
       level: "warning",
-      text: `Sync paused by Discord's rate limit; it will resume in ${Math.ceil(batch.delay / 1000)}s.`,
+      text: `Sync paused by Discord's rate limit; it will resume in ${Math.ceil(batch.delay / MS_PER_SECOND)}s.`,
     });
     batch.pause = { kind: "paused", result, retryAt };
     lane.retry = batch;
@@ -284,7 +289,7 @@ export class SyncScheduler {
       retryAt: update.kind === "paused" ? update.retryAt : undefined,
       feedback: SyncScheduler.summaryFeedback(update.result).map((message) => ({
         ...message,
-        text: message.text.slice(0, 240).toWellFormed(),
+        text: message.text.slice(0, SyncScheduler.STATUS_TEXT_MAX).toWellFormed(),
       })),
     });
   }
@@ -293,7 +298,7 @@ export class SyncScheduler {
     const errors = result.feedback.filter((message) => message.level === "error").slice(-2);
     const other = result.feedback
       .filter((message) => message.level !== "error")
-      .slice(0, 6 - errors.length);
+      .slice(0, SyncScheduler.STATUS_MESSAGE_MAX - errors.length);
     return [...errors, ...other];
   }
 

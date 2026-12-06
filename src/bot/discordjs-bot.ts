@@ -91,18 +91,18 @@ class DiscordJsLogChannel extends LogChannel {
         const permissions = channel.permissionsFor(botMember);
         if (permissions) return permissions.has(PermissionFlagsBits.EmbedLinks);
         logger.write(
-          LogLevel.warn,
+          LogLevel.Warn,
           `discord_permissions_unavailable ${fields} reason=permissions_unknown`,
         );
       } else {
         logger.write(
-          LogLevel.warn,
+          LogLevel.Warn,
           `discord_permissions_unavailable ${fields} reason=channel_unavailable`,
         );
       }
     } catch (error) {
       logger.write(
-        LogLevel.warn,
+        LogLevel.Warn,
         `discord_permissions_unavailable ${fields} ${Logger.failure(error)}`,
       );
     }
@@ -171,7 +171,7 @@ export class DiscordBot {
       void this.onInteraction(interaction).catch((error: unknown) => {
         const server = Logger.field(interaction.guildId ?? "none");
         logger.write(
-          LogLevel.error,
+          LogLevel.Error,
           `interaction_failed operation=handle_interaction server=${server} ${Logger.failure(error)}`,
         );
       });
@@ -192,12 +192,12 @@ export class DiscordBot {
       operation = "catch_up_servers";
       await this.events.catchUp();
       logger.write(
-        LogLevel.info,
+        LogLevel.Info,
         `bot_ready operation=${operation} servers=${this.client.guilds.cache.size}`,
       );
     } catch (error) {
       logger.write(
-        LogLevel.error,
+        LogLevel.Error,
         `startup_failed operation=${operation} ${Logger.failure(error)}`,
       );
     }

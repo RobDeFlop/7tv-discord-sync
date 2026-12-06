@@ -37,7 +37,8 @@ interface PendingEmoteAdd {
 }
 
 export class EmoteAddPreviews {
-  private static readonly PREVIEW_TTL_MS = 5 * 60_000;
+  /** Five minutes: an unanswered preview then releases the images it holds. */
+  private static readonly PREVIEW_TTL_MS = 300_000;
   /** Window directions and their buttons, looked up both ways. */
   private static readonly NUDGES: readonly (readonly [CropNudge, EmoteNudge])[] = [
     ["left", "nudge-left"],
@@ -115,6 +116,9 @@ export class EmoteAddPreviews {
         this.claim(previewId, pending);
         return this.changeFraming(request, session, nudged.framing);
       }
+      default:
+        // The remaining actions are handled below.
+        break;
     }
     if (action.kind === "cancel") {
       this.claim(previewId, pending);
@@ -152,7 +156,7 @@ export class EmoteAddPreviews {
       const server = Logger.field(session.serverId);
       const command = Logger.field(session.commandPath);
       logger.write(
-        LogLevel.error,
+        LogLevel.Error,
         `emote_confirmation_failed operation=apply_requested_emote server=${server} command=${command} ${Logger.failure(error)}`,
       );
       reply = FeedbackRouter.refusal(
@@ -205,7 +209,7 @@ export class EmoteAddPreviews {
           : await this.core.prepareEmoteCrop(session.serverId, session.fullFrame.emote, framing);
     } catch (error) {
       logger.write(
-        LogLevel.error,
+        LogLevel.Error,
         `emote_crop_failed operation=prepare_preview server=${Logger.field(session.serverId)} ${Logger.failure(error)}`,
       );
       return request.updatePreview({
@@ -258,7 +262,7 @@ export class EmoteAddPreviews {
         ...preview,
         kind: "blocked",
         id: framingToggle ? crypto.randomUUID() : undefined,
-        importError: `This image cannot be imported: it exceeds Discord's ${DiscordPort.EMOJI_MAX_BYTES / 1024} KB emoji limit after conversion.`,
+        importError: `This image cannot be imported: it exceeds Discord's ${DiscordPort.EMOJI_MAX_KB} KB emoji limit after conversion.`,
       };
     }
     const replacementLabel =

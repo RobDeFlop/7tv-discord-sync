@@ -1,5 +1,5 @@
 import { expect, jest, test } from "bun:test";
-import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { FakeDiscord, FakeSevenTv, FakeStore, noOp } from "../testing/fakes.ts";
 import { RateLimitError } from "../ports/index.ts";
 import { SyncCore, type SyncUpdate } from "./index.ts";
 import type { ServerId } from "../domain/index.ts";
@@ -11,7 +11,7 @@ class ReservingLock extends ServerLock {
 
   public override tryRun<T>(server: ServerId, task: () => Promise<T>): Promise<T> | undefined {
     const reserved = super.tryRun(server, task);
-    if (reserved) this.afterReserve?.();
+    if (reserved !== undefined) this.afterReserve?.();
     return reserved;
   }
 }
@@ -24,7 +24,7 @@ test("cancellation between reserving the Server lock and starting an attempt ski
     async () => {
       attempts++;
     },
-    () => {},
+    noOp,
   );
   lock.afterReserve = () => scheduler.cancel("left");
   const updates: SyncUpdate[] = [];

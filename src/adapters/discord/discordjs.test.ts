@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { GatewayIntentBits, RateLimitError as RestRateLimitError, type Guild } from "discord.js";
 import { DiscordJsAdapter, DiscordJsGuild } from "./discordjs.ts";
 import { RateLimitError } from "./write-queue.ts";
+import { noOp } from "../../testing/fakes.ts";
 
 function guildWith(emojis: Record<string, unknown>): DiscordJsGuild {
   return new DiscordJsGuild({ emojis } as unknown as Guild);
@@ -30,7 +31,7 @@ describe("DiscordJsGuild.downloadEmojiImage", () => {
 
   test("returns no image when the CDN can't serve it", async () => {
     const http = async () => new Response(null, { status: 404 });
-    const logged = spyOn(console, "warn").mockImplementation(() => {});
+    const logged = spyOn(console, "warn").mockImplementation(noOp);
     try {
       expect(await new DiscordJsGuild(guild, http).downloadEmojiImage(created)).toBeNull();
       expect(logged.mock.calls).toEqual([

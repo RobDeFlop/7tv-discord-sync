@@ -96,7 +96,7 @@ export class RequestedEmoteProposals {
       .catch((error: unknown): ImageResult => {
         if (!existing) throw error;
         logger.write(
-          LogLevel.warn,
+          LogLevel.Warn,
           `emote_image_fallback operation=prepare_preview server=${Logger.field(synced.id)} emote=${Logger.field(emote.id)} ${Logger.failure(error)}`,
         );
         return { ok: false, reason: "unavailable" };
@@ -440,7 +440,7 @@ export class RequestedEmoteProposals {
 
   private static logFailure(synced: SyncedServer, operation: string, cause: unknown): void {
     logger.write(
-      LogLevel.warn,
+      LogLevel.Warn,
       `emote_replace_failed server=${Logger.field(synced.id)} operation=${operation} ${Logger.failure(cause)}`,
     );
   }

@@ -28,7 +28,7 @@ export class Application {
       this.store,
       (server, operation, error) => {
         logger.write(
-          LogLevel.error,
+          LogLevel.Error,
           `sync_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`,
         );
       },
@@ -51,7 +51,7 @@ export class Application {
       process.once(signal, () => {
         void this.stop().catch((error: unknown) => {
           logger.write(
-            LogLevel.error,
+            LogLevel.Error,
             `shutdown_failed operation=stop_application signal=${signal} ${Logger.failure(error)}`,
           );
           process.exit(1);

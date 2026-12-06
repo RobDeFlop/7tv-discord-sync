@@ -28,8 +28,8 @@ type CardHeading = Omit<EmbedCard, "description" | "fields">;
 export class FeedbackRouter {
   private static readonly MAX_CHANGE_LIST = 512;
   private static readonly SEVERITY_ORDER = ["error", "warning", "info"] as const;
-  // Discord interaction tokens expire after 15 minutes; leave a margin for request latency.
-  private static readonly REPLY_WINDOW_MS = 14 * 60_000 + 55_000;
+  // Discord interaction tokens expire after 15 minutes; 14:55 leaves a margin for request latency.
+  private static readonly REPLY_WINDOW_MS = 895_000;
   private readonly delivered = new WeakMap<SyncUpdate, Promise<void>>();
 
   public constructor(
@@ -71,7 +71,7 @@ export class FeedbackRouter {
     // A routine sync that changed nothing stays quiet; a reply that could not be edited is always answered.
     if (!privateFallback && !changes.length && !feedback.length) return Promise.resolve();
     const existing = this.delivered.get(update);
-    if (existing) return existing;
+    if (existing !== undefined) return existing;
     const delivery = this.post(server, FeedbackRouter.syncCard(update, privateFallback));
     this.delivered.set(update, delivery);
     return delivery;
@@ -99,7 +99,7 @@ export class FeedbackRouter {
           return;
         } catch (error) {
           logger.write(
-            LogLevel.error,
+            LogLevel.Error,
             `sync_reply_edit_failed operation=edit_original server=${Logger.field(server)} ${Logger.failure(error)}`,
           );
         } finally {
@@ -131,7 +131,7 @@ export class FeedbackRouter {
       await this.logChannel.send(channelId, [{ ...embed, timestamp: new Date().toISOString() }]);
     } catch (error) {
       logger.write(
-        LogLevel.error,
+        LogLevel.Error,
         `feedback_delivery_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`,
       );
     }

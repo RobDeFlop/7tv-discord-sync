@@ -1,5 +1,6 @@
 import type { APIEmbed, APIEmbedField } from "discord.js";
 import type { FeedbackMessage } from "../domain/index.ts";
+import { MS_PER_SECOND } from "../time.ts";
 
 /** How an embed reads at a glance; it picks the side colour and the default title icon. */
 export type EmbedTone = "success" | "warning" | "error" | "info" | "neutral";
@@ -63,14 +64,16 @@ export function embedCard({
   };
 }
 
+/** Room for the icon a card adds to its title. */
+const TITLE_ICON_MARGIN = 8;
+
 /** Characters a card spends outside its description, for fitting the description into Discord's total limit. */
 export function embedOverhead(title: string, fields: ReadonlyArray<APIEmbedField>): number {
   const fieldText = fields.reduce(
     (total, { name, value }) => total + name.length + value.length,
     0,
   );
-  // The margin covers the icon a card adds to its title.
-  return title.length + 8 + fieldText + FOOTER.length;
+  return title.length + TITLE_ICON_MARGIN + fieldText + FOOTER.length;
 }
 
 /** The most severe level present decides the tone; info alone reads as success. */
@@ -119,5 +122,5 @@ export function usageBar(used: number, total: number): string {
 }
 
 export function relativeTime(epochMs: number): string {
-  return `<t:${Math.floor(epochMs / 1000)}:R>`;
+  return `<t:${Math.floor(epochMs / MS_PER_SECOND)}:R>`;
 }

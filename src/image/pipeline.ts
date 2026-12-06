@@ -15,8 +15,18 @@ export interface PrepareOptions {
  * If conversion cannot fit, return a preview without an upload image.
  */
 export class ImagePipeline {
-  private static readonly SIZES = [128, 96, 64, 48, 32];
+  /** Discord shows emojis at 128 pixels or less, so a larger upload only wastes bytes. */
+  private static readonly MAX_EDGE = 128;
+  /** Edge lengths to try, largest first, until the result fits. */
+  // biome-ignore lint/style/noMagicNumbers: a table of values that the constant's name explains.
+  private static readonly SIZES = [ImagePipeline.MAX_EDGE, 96, 64, 48, 32];
+  /** Palette sizes to try, richest first; 256 is the most a GIF holds. */
+  // biome-ignore lint/style/noMagicNumbers: a table of values that the constant's name explains.
   private static readonly COLOURS = [256, 128, 64, 32];
+  /** Dropping more than three frames in four makes an animation unreadable. */
+  private static readonly MAX_FRAME_STEP = 4;
+  /** Applied to frames whose source names no delay. */
+  private static readonly DEFAULT_FRAME_DELAY_MS = 100;
 
   private readonly maxBytes: number;
 
@@ -61,7 +71,10 @@ export class ImagePipeline {
 
       operation = "encode_preview";
       const preview = await this.openFrame(input, crop)
-        .resize(128, 128, { fit: "inside", withoutEnlargement: true })
+        .resize(ImagePipeline.MAX_EDGE, ImagePipeline.MAX_EDGE, {
+          fit: "inside",
+          withoutEnlargement: true,
+        })
         .png()
         .toBuffer();
       return {
@@ -72,7 +85,7 @@ export class ImagePipeline {
       };
     } catch (error) {
       logger.write(
-        LogLevel.warn,
+        LogLevel.Warn,
         `image_prepare_failed operation=${operation} ${Logger.failure(error)}`,
       );
       return { ok: false, reason: "unavailable" };
@@ -149,12 +162,12 @@ export class ImagePipeline {
     squareCrop: boolean,
   ): Promise<Uint8Array | null> {
     const pages = meta.pages ?? 1;
-    const start = Math.min(longest, 128);
+    const start = Math.min(longest, ImagePipeline.MAX_EDGE);
     const sizes = [start, ...ImagePipeline.SIZES.filter((s) => s < start)];
     const delays = meta.delay ?? [];
     let smallestCrop: Buffer | null = null;
     for (const size of sizes) {
-      for (const keepEvery of [1, 2, 3, 4]) {
+      for (let keepEvery = 1; keepEvery <= ImagePipeline.MAX_FRAME_STEP; keepEvery++) {
         for (const colours of ImagePipeline.COLOURS) {
           const out = await this.encodeGif(
             input,
@@ -191,7 +204,7 @@ export class ImagePipeline {
     const newDelays = kept.map((from, k) => {
       const to = kept[k + 1] ?? pages;
       let sum = 0;
-      for (let i = from; i < to; i++) sum += delays[i] ?? 100;
+      for (let i = from; i < to; i++) sum += delays[i] ?? ImagePipeline.DEFAULT_FRAME_DELAY_MS;
       return sum;
     });
     const frames = await Promise.all(

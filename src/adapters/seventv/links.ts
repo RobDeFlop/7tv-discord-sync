@@ -23,6 +23,9 @@ export class SevenTvLink {
           return new SevenTvLink("user", id);
         case "emote-sets":
           return new SevenTvLink("set", id);
+        default:
+          // An unknown path may still be a bare id, which the check below handles.
+          break;
       }
     }
     if (SevenTvLink.BARE_RE.test(text)) return new SevenTvLink("unknown", text);

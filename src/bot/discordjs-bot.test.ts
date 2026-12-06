@@ -15,7 +15,7 @@ import {
 } from "discord.js";
 import { SyncCore } from "../core/index.ts";
 import { FakeServers } from "../testing/bot-fakes.ts";
-import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
+import { FakeDiscord, FakeSevenTv, FakeStore, noOp } from "../testing/fakes.ts";
 import { DiscordBot, DiscordJsSlashRequest } from "./discordjs-bot.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
@@ -76,7 +76,7 @@ test("interaction failures log the SDK error class without logging the interacti
     { body: { token }, files: undefined },
   );
   spyOn(registry, "handle").mockRejectedValueOnce(error);
-  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const logged = spyOn(console, "error").mockImplementation(noOp);
   try {
     await bot.start("unused");
     client.emit("interactionCreate", new GatewayCommandInteraction(client));
@@ -98,7 +98,7 @@ test("interaction failures log the SDK error class without logging the interacti
 test("startup failure identifies the failed operation", async () => {
   const { bot, client, events } = gatewayFixture();
   spyOn(events, "catchUp").mockRejectedValueOnce(new Error("private startup data"));
-  const logged = spyOn(console, "error").mockImplementation(() => {});
+  const logged = spyOn(console, "error").mockImplementation(noOp);
   try {
     await bot.start("unused");
     client.emit("clientReady", client);
@@ -116,9 +116,9 @@ test("DiscordJsSlashRequest sends the queue confirmation as an ephemeral deferre
   const interaction = {
     appPermissions: new PermissionsBitField(PermissionFlagsBits.EmbedLinks),
     deferred: false,
-    deferReply: mock(async () => {}),
-    editReply: mock(async () => {}),
-    followUp: mock(async () => {}),
+    deferReply: mock(async () => noOp()),
+    editReply: mock(async () => noOp()),
+    followUp: mock(async () => noOp()),
   };
   const request = new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction);
   const embed = { title: "Sync queued" };
@@ -166,7 +166,7 @@ test("/emote search defers privately and renders the matched catalog emote with 
     deferReply: mock(async () => {
       interaction.deferred = true;
     }),
-    editReply: mock(async (_options: InteractionEditReplyOptions) => {}),
+    editReply: mock(async (_options: InteractionEditReplyOptions) => noOp()),
   };
   await registry.handle(
     new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction),
@@ -185,7 +185,7 @@ test("/emote search defers privately and renders the matched catalog emote with 
 });
 
 test("DiscordBot sends log embeds to the configured channel without mentions", async () => {
-  const send = mock(async () => {});
+  const send = mock(async () => noOp());
   const channel = { isSendable: () => true, send };
   const fetch = mock(async () => channel);
   const log = DiscordBot.logChannel({ channels: { fetch } } as unknown as Client);
@@ -204,7 +204,7 @@ class LogChannelStatusFixture {
   private readonly permissionsFor = mock(
     (): PermissionsBitField | null => new PermissionsBitField(),
   );
-  private readonly send = mock(async () => {});
+  private readonly send = mock(async () => noOp());
   private readonly fetchChannel = mock(async () => ({
     isSendable: () => true,
     isDMBased: () => false,
@@ -248,7 +248,7 @@ class LogChannelStatusFixture {
       deferReply: mock(async () => {
         interaction.deferred = true;
       }),
-      editReply: mock(async (_options: InteractionEditReplyOptions) => {}),
+      editReply: mock(async (_options: InteractionEditReplyOptions) => noOp()),
     };
     await this.registry.handle(
       new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction),
