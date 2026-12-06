@@ -61,6 +61,7 @@ jobs:
             -e TEST_DATABASE_URL=postgres://postgres:test-only@localhost:5432/postgres \
             --mount "type=bind,src=$PWD/src/adapters/store/postgres-store.test.ts,dst=/app/src/adapters/store/postgres-store.test.ts,readonly" \
             --mount "type=bind,src=$PWD/src/image/pipeline.test.ts,dst=/app/src/image/pipeline.test.ts,readonly" \
+            --mount "type=bind,src=$PWD/src/testing,dst=/app/src/testing,readonly" \
             bot:test bun test --timeout 30000 ./src/adapters/store/postgres-store.test.ts ./src/image/pipeline.test.ts
       - uses: oven-sh/setup-bun@v2
         with:
