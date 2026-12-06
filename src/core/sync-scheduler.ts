@@ -86,8 +86,12 @@ export class SyncScheduler {
       return Promise.resolve({ result: update.result });
     }
     const lane = this.lane(server);
-    const batch = lane.retry ?? (lane.pending ??= new SyncBatch());
-    batch.retainEmpty ||= trigger === "requested";
+    let batch = lane.retry;
+    if (!batch) {
+      lane.pending ??= new SyncBatch();
+      batch = lane.pending;
+    }
+    if (trigger === "requested") batch.retainEmpty = true;
     this.observe(server, batch, observer);
     this.start(server, lane);
     return batch.done;

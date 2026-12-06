@@ -4,8 +4,6 @@ import { FakeImagePipeline } from "../../testing/fakes.ts";
 import { SevenTvAdapter, SevenTvRequestError, SevenTvSearchError } from "./adapter.ts";
 import { SevenTvFixtures as fx } from "./fixtures.ts";
 
-type Route = (url: string, init?: RequestInit) => Response | undefined;
-
 function setup(routes: Record<string, unknown | Uint8Array | number>) {
   const calls: { url: string; body?: unknown }[] = [];
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {

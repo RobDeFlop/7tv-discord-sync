@@ -53,6 +53,7 @@ export abstract class SlashCommand {
   }
 
   /** Do the work and return the ephemeral reply. Check options first and throw `SlashOptionError` before any reply or sync is queued. */
+  // biome-ignore lint/suspicious/noConfusingVoidType: the return type is part of the public override contract.
   protected abstract run(server: ServerId, request: SlashRequest): Promise<SlashReply | void>;
 
   protected async apply(server: ServerId, command: Command): Promise<SlashReply> {

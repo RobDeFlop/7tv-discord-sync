@@ -33,6 +33,8 @@ jobs:
           bun-version: 1.4.3
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run format:check
       - run: bun test --timeout 30000
         env:
           TEST_DATABASE_URL: postgres://postgres:test-only@localhost:${{ job.services.postgres.ports[5432] }}/postgres

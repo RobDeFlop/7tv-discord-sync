@@ -1,6 +1,6 @@
 import type { APIEmbed } from "discord.js";
 import type { RequestedEmoteProposal, SyncCore } from "../core/index.ts";
-import { EmoteNamer, type CropNudge, type EmojiImage, type EmoteFraming, type FeedbackMessage, type ServerId } from "../domain/index.ts";
+import { EmoteNamer, type CropNudge, type EmoteFraming, type FeedbackMessage, type ServerId } from "../domain/index.ts";
 import type { EmoteAddInteraction } from "./emote-add-interaction.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import { FeedbackRouter } from "./feedback-router.ts";

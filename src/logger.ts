@@ -11,10 +11,10 @@ export class Logger {
     const line = `${new Date().toISOString()} ${LogLevel[level].toUpperCase()} ${message}`;
 
     switch (level) {
-      case LogLevel.debug: return console.debug(line);
-      case LogLevel.info: return console.info(line);
-      case LogLevel.warn: return console.warn(line);
-      case LogLevel.error: return console.error(line);
+      case LogLevel.debug: console.debug(line); break;
+      case LogLevel.info: console.info(line); break;
+      case LogLevel.warn: console.warn(line); break;
+      case LogLevel.error: console.error(line); break;
     }
   }
 

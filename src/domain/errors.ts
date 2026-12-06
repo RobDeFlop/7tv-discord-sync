@@ -45,7 +45,7 @@ export class DisplacementError extends DomainError {
   }
 
   public toFeedback(): FeedbackMessage {
-    const reason = this.cause instanceof DomainError ? " " + this.cause.toFeedback().text : "";
+    const reason = this.cause instanceof DomainError ? ` ${this.cause.toFeedback().text}` : "";
     return { level: "error", text: this.message + reason };
   }
 }

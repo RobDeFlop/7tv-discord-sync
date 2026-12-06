@@ -256,7 +256,7 @@ export class RequestedEmoteProposals {
       return;
     }
     const backup = await synced.downloadEmojiImage(emoji);
-    if (!backup || !backup.bytes.length || backup.bytes.length >= DiscordPort.EMOJI_MAX_BYTES) {
+    if (!backup?.bytes.length || backup.bytes.length >= DiscordPort.EMOJI_MAX_BYTES) {
       report.say("error", `Could not back up an uploadable copy of ${name}. No emoji was deleted.`);
       return;
     }

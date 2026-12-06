@@ -5,7 +5,7 @@ import {
   PermissionsBitField,
   PermissionFlagsBits,
   MessageFlags,
-  ModalBuilder,
+  type ModalBuilder,
   type ChatInputCommandInteraction,
   type Interaction,
   type InteractionEditReplyOptions,
@@ -28,8 +28,8 @@ test.each([true, false])("private preview preserves the names, link and confirma
   const interaction = {
     appPermissions: new PermissionsBitField(hasEmbedLinks ? PermissionFlagsBits.EmbedLinks : 0n),
     deferred: false,
-    deferReply: mock(async (options: { flags: MessageFlags }) => { interaction.deferred = true; }),
-    editReply: mock(async (options: InteractionEditReplyOptions) => {}),
+    deferReply: mock(async (_options: { flags: MessageFlags }) => { interaction.deferred = true; }),
+    editReply: mock(async (_options: InteractionEditReplyOptions) => {}),
   };
   const request = new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction);
   await request.defer();
@@ -147,7 +147,7 @@ test("the Choose name button opens a prefilled modal, and its submission routes 
   const row = DiscordJsEmoteAddInteraction.previewReply(preview, true).components?.[0];
   if (!(row instanceof ActionRowBuilder)) throw new Error("Expected emote preview buttons");
   const button = row.toJSON().components[1]!;
-  const showModal = mock(async (modal: ModalBuilder) => {});
+  const showModal = mock(async (_modal: ModalBuilder) => {});
   const chooseName = DiscordJsEmoteAddInteraction.from({
     customId: "custom_id" in button ? button.custom_id : undefined,
     isButton: () => true,
@@ -162,8 +162,8 @@ test("the Choose name button opens a prefilled modal, and its submission routes 
   }
   expect(label.component.value).toBe(preview.originalName);
 
-  const getTextInputValue = mock((id: string) => "poggers");
-  const reply = mock(async (options: InteractionReplyOptions) => {});
+  const getTextInputValue = mock((_id: string) => "poggers");
+  const reply = mock(async (_options: InteractionReplyOptions) => {});
   const submission = DiscordJsEmoteAddInteraction.from({
     customId: form.custom_id,
     appPermissions: new PermissionsBitField(PermissionFlagsBits.EmbedLinks),

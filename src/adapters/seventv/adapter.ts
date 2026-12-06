@@ -11,7 +11,7 @@ import {
 } from "../../domain/index.ts";
 import type { ImagePipeline } from "../../image/pipeline.ts";
 import { Logger, LogLevel } from "../../logger.ts";
-import { SevenTvPort, type ImageResult, type SevenTvChange } from "../../ports/index.ts";
+import { SevenTvPort, type ImageResult, } from "../../ports/index.ts";
 import { EventApiClient, WebSocketEventSocket, type Dispatch, type EventSocket } from "./events.ts";
 import { SevenTvLink } from "./links.ts";
 import { SevenTvMapper, type ApiEmote } from "./mapping.ts";
@@ -70,7 +70,7 @@ export class SevenTvAdapter extends SevenTvPort {
 
   public async resolveEmoteLink(link: string): Promise<SevenTvEmote> {
     const parsed = SevenTvLink.parse(link);
-    if (!parsed || !parsed.canBe("emote")) throw new InvalidLinkError("emote");
+    if (!parsed?.canBe("emote")) throw new InvalidLinkError("emote");
     const emote = await this.getJson(`${API}/emotes/${parsed.id}`, (value) => SevenTvMapper.isEmote(value));
     if (!emote) throw new InvalidLinkError("emote");
     return SevenTvMapper.emote(emote);
@@ -78,7 +78,7 @@ export class SevenTvAdapter extends SevenTvPort {
 
   public async resolveUserLink(link: string): Promise<SevenTvUser> {
     const parsed = SevenTvLink.parse(link);
-    if (!parsed || !parsed.canBe("user")) throw new InvalidLinkError("user");
+    if (!parsed?.canBe("user")) throw new InvalidLinkError("user");
     const user = await this.getUser(parsed.id);
     if (!user) throw new InvalidLinkError("user");
     return user;

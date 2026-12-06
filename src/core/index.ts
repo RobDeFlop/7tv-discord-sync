@@ -1,14 +1,13 @@
-import {
-  type EmoteFraming,
-  type SevenTvEmote,
-  type SevenTvUserId,
-  type ServerId,
-  type ServerStatus,
-  type SquareCropFraming,
-  type SyncResult,
-  type Tier,
-  type TierUsage,
-  type Quota,
+import type {
+  SevenTvEmote,
+  SevenTvUserId,
+  ServerId,
+  ServerStatus,
+  SquareCropFraming,
+  SyncResult,
+  Tier,
+  TierUsage,
+  Quota,
 } from "../domain/index.ts";
 import { RateLimitError, type DiscordPort, type SevenTvChange, type SevenTvPort, type StorePort } from "../ports/index.ts";
 import { Logger, LogLevel } from "../logger.ts";

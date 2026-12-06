@@ -94,7 +94,7 @@ describe("add", () => {
     discord.seedEmoji(S, { name: long, animated: false });
     sevenTv.addEmote({ id: "e1", name: long, animated: false });
     await addRequestedEmote(core, S, "e1");
-    expect(names()).toContain("y".repeat(30) + "_2");
+    expect(names()).toContain(`${"y".repeat(30)}_2`);
   });
 
   test("adding an emote already present does not duplicate it", async () => {

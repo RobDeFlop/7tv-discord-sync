@@ -41,7 +41,10 @@ describe("DiscordJsGuild.createEmoji", () => {
   test("uploads a static image as a PNG data URI", async () => {
     let sent: { attachment: unknown; name: string } | undefined;
     const guild = guildWith({
-      create: async (o: { attachment: unknown; name: string }) => ((sent = o), created),
+      create: async (o: { attachment: unknown; name: string }) => {
+        sent = o;
+        return created;
+      },
     });
     await guild.createEmoji("pog", { bytes: new Uint8Array([1, 2, 3]), animated: false });
     expect(sent?.attachment).toBe("data:image/png;base64,AQID");
@@ -51,7 +54,10 @@ describe("DiscordJsGuild.createEmoji", () => {
   test("uploads an animated image as a GIF data URI", async () => {
     let sent: { attachment: unknown } | undefined;
     const guild = guildWith({
-      create: async (o: { attachment: unknown }) => ((sent = o), { ...created, animated: true }),
+      create: async (o: { attachment: unknown }) => {
+        sent = o;
+        return { ...created, animated: true };
+      },
     });
     await guild.createEmoji("jam", { bytes: new Uint8Array([1, 2, 3]), animated: true });
     expect(sent?.attachment).toBe("data:image/gif;base64,AQID");

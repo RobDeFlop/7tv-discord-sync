@@ -115,7 +115,7 @@ export class SevenTvMapper {
   public static set(s: ApiSet): SevenTvEmoteSet {
     const emotes: SevenTvEmote[] = [];
     for (const a of s.emotes ?? []) {
-      if (!a.data || !a.data.host?.files?.length) continue;
+      if (!a.data?.host?.files?.length) continue;
       emotes.push(SevenTvMapper.emote(a.data, a.name));
     }
     return { id: s.id, name: s.name, emotes };
