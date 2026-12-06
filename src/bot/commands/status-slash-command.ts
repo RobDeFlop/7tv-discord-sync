@@ -1,6 +1,12 @@
 import { escapeMarkdown, type APIEmbed, type APIEmbedField } from "discord.js";
 import type { SyncCore } from "../../core/index.ts";
-import type { Problem, ServerId, ServerStatus, TierUsage, WriteQueueProgress } from "../../domain/index.ts";
+import type {
+  Problem,
+  ServerId,
+  ServerStatus,
+  TierUsage,
+  WriteQueueProgress,
+} from "../../domain/index.ts";
 import { EmbedStyle } from "../embed-style.ts";
 import { FeedbackRouter, type LogChannel } from "../feedback-router.ts";
 import { SlashCommand } from "../slash-command.ts";
@@ -12,15 +18,21 @@ export class StatusSlashCommand extends SlashCommand {
   private static readonly MAX_PROBLEM_LENGTH = 240;
 
   public readonly path = "status";
-  public readonly description = "Show whether action is needed, slot usage, settings and pending writes";
+  public readonly description =
+    "Show whether action is needed, slot usage, settings and pending writes";
 
-  public constructor(core: SyncCore, private readonly logChannel: LogChannel) {
+  public constructor(
+    core: SyncCore,
+    private readonly logChannel: LogChannel,
+  ) {
     super(core);
   }
 
   protected async run(server: ServerId): Promise<SlashReply> {
     const status = await this.core.status(server);
-    const hasEmbedLinks = status.logChannelId ? await this.logChannel.hasEmbedLinks(status.logChannelId) : null;
+    const hasEmbedLinks = status.logChannelId
+      ? await this.logChannel.hasEmbedLinks(status.logChannelId)
+      : null;
     // Only warn when the permission check confirms that Embed Links is missing.
     return { kind: "embed", embed: StatusSlashCommand.render(status, hasEmbedLinks ?? true) };
   }
@@ -29,10 +41,14 @@ export class StatusSlashCommand extends SlashCommand {
     const channel = status.logChannelId ? `<#${status.logChannelId}>` : null;
     const actions: string[] = [];
     if (!status.manageExpressions) {
-      actions.push("Missing **Manage Expressions**. Grant it to the bot’s role and run `/sync` to resume emoji updates.");
+      actions.push(
+        "Missing **Manage Expressions**. Grant it to the bot’s role and run `/sync` to resume emoji updates.",
+      );
     }
     if (channel && !hasEmbedLinks) {
-      actions.push(`Missing **Embed Links** in ${channel}. Grant it to the bot in that channel to restore sync feedback.`);
+      actions.push(
+        `Missing **Embed Links** in ${channel}. Grant it to the bot in that channel to restore sync feedback.`,
+      );
     }
     if (status.problems.some((problem) => problem.kind !== "renamed-with-suffix")) {
       actions.push("Review the sync problems below.");
@@ -48,18 +64,33 @@ export class StatusSlashCommand extends SlashCommand {
         StatusSlashCommand.usage("Static Slots", status.quotas.static),
         StatusSlashCommand.usage("Animated Slots", status.quotas.animated),
         { name: "Write queue", value: StatusSlashCommand.queue(status.writeQueue), inline: true },
-        { name: "Linked 7TV user", value: user ? `[${user}](https://7tv.app/users/${user})` : "Not linked", inline: true },
-        { name: "Trending Fill", value: `${status.trending.enabled ? "On" : "Off"} · ${status.trending.period}`, inline: true },
+        {
+          name: "Linked 7TV user",
+          value: user ? `[${user}](https://7tv.app/users/${user})` : "Not linked",
+          inline: true,
+        },
+        {
+          name: "Trending Fill",
+          value: `${status.trending.enabled ? "On" : "Off"} · ${status.trending.period}`,
+          inline: true,
+        },
         { name: "Log channel", value: channel ?? "Not set", inline: true },
-        ...(status.lastSync ? [{ name: "Latest sync", value: StatusSlashCommand.latestSync(status.lastSync) }] : []),
-        ...(status.problems.length ? [{ name: "Problems", value: StatusSlashCommand.problems(status.problems) }] : []),
+        ...(status.lastSync
+          ? [{ name: "Latest sync", value: StatusSlashCommand.latestSync(status.lastSync) }]
+          : []),
+        ...(status.problems.length
+          ? [{ name: "Problems", value: StatusSlashCommand.problems(status.problems) }]
+          : []),
       ],
     });
   }
 
   private static latestSync(last: NonNullable<ServerStatus["lastSync"]>): string {
-    const lines = [`**${last.changeCount}** emoji ${last.changeCount === 1 ? "change" : "changes"}.`];
-    if (last.retryAt !== undefined) lines.push(`Resume scheduled ${EmbedStyle.relativeTime(last.retryAt)}.`);
+    const lines = [
+      `**${last.changeCount}** emoji ${last.changeCount === 1 ? "change" : "changes"}.`,
+    ];
+    if (last.retryAt !== undefined)
+      lines.push(`Resume scheduled ${EmbedStyle.relativeTime(last.retryAt)}.`);
     if (last.feedback.length) lines.push(FeedbackRouter.format(last.feedback));
     return lines.join("\n").slice(0, StatusSlashCommand.MAX_FIELD_VALUE).toWellFormed();
   }

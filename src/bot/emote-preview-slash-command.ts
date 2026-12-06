@@ -5,7 +5,10 @@ import { SlashCommand } from "./slash-command.ts";
 import type { SlashReply, SlashRequest } from "./slash-request.ts";
 
 export abstract class EmotePreviewSlashCommand extends SlashCommand {
-  public constructor(core: SyncCore, private readonly previews: EmoteAddPreviews) {
+  public constructor(
+    core: SyncCore,
+    private readonly previews: EmoteAddPreviews,
+  ) {
     super(core);
   }
 
@@ -14,5 +17,8 @@ export abstract class EmotePreviewSlashCommand extends SlashCommand {
     return this.previews.open(serverId, request.userId, this.path, proposal);
   }
 
-  protected abstract prepare(serverId: ServerId, request: SlashRequest): Promise<RequestedEmoteProposal>;
+  protected abstract prepare(
+    serverId: ServerId,
+    request: SlashRequest,
+  ): Promise<RequestedEmoteProposal>;
 }

@@ -52,7 +52,12 @@ export class SevenTvFixtures {
     emotes: [
       // alias differs from the emote's original name: mirror the alias
       { id: SevenTvFixtures.EMOTE_ID, name: "jam", flags: 0, data: SevenTvFixtures.animatedEmote },
-      { id: SevenTvFixtures.STATIC_ID, name: "Okayge", flags: 0, data: SevenTvFixtures.staticEmote },
+      {
+        id: SevenTvFixtures.STATIC_ID,
+        name: "Okayge",
+        flags: 0,
+        data: SevenTvFixtures.staticEmote,
+      },
       // no data: cannot be mirrored, skipped
       { id: "01AAAAAAAAAAAAAAAAAAAAAAAA", name: "ghost", flags: 0 },
     ],
@@ -76,6 +81,8 @@ export class SevenTvFixtures {
   };
 
   public static readonly trendingResponse = {
-    data: { emotes: { count: 2, items: [SevenTvFixtures.animatedEmote, SevenTvFixtures.staticEmote] } },
+    data: {
+      emotes: { count: 2, items: [SevenTvFixtures.animatedEmote, SevenTvFixtures.staticEmote] },
+    },
   };
 }

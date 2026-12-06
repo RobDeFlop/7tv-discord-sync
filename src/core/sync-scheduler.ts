@@ -10,8 +10,16 @@ export type SyncUpdate =
   | { kind: "finished"; result: SyncResult }
   | { kind: "cancelled"; result: SyncResult };
 
-export type SyncObserver = (server: ServerId, update: SyncUpdate, setting?: readonly FeedbackMessage[]) => Promise<void>;
-export type SyncFailure = (server: ServerId, operation: "reconcile" | "notify", error: unknown) => void;
+export type SyncObserver = (
+  server: ServerId,
+  update: SyncUpdate,
+  setting?: readonly FeedbackMessage[],
+) => Promise<void>;
+export type SyncFailure = (
+  server: ServerId,
+  operation: "reconcile" | "notify",
+  error: unknown,
+) => void;
 
 type Completion = { result: SyncResult; error?: { cause: unknown } };
 
@@ -43,7 +51,8 @@ class WorkLimit {
   public constructor(private readonly capacity: number) {}
 
   public async run<T>(task: () => Promise<T>): Promise<T> {
-    if (this.active >= this.capacity) await new Promise<void>((resolve) => this.waiting.push(resolve));
+    if (this.active >= this.capacity)
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
     else this.active++;
     try {
       return await task();
@@ -78,11 +87,19 @@ export class SyncScheduler {
   ) {}
 
   /** Requests before a run starts share that run; requests during a run get one follow-up. */
-  public request(server: ServerId, observer?: SyncObserver, trigger: SyncTrigger = "requested"): Promise<Completion> {
+  public request(
+    server: ServerId,
+    observer?: SyncObserver,
+    trigger: SyncTrigger = "requested",
+  ): Promise<Completion> {
     if (this.stopped) {
       const update = SyncScheduler.cancelled();
-      if (observer) this.track(this.deliveries.run(() => observer(server, update))
-        .catch((error: unknown) => this.onFailure(server, "notify", error)));
+      if (observer)
+        this.track(
+          this.deliveries
+            .run(() => observer(server, update))
+            .catch((error: unknown) => this.onFailure(server, "notify", error)),
+        );
       return Promise.resolve({ result: update.result });
     }
     const lane = this.lane(server);
@@ -162,22 +179,27 @@ export class SyncScheduler {
     const batch = lane.retry ?? lane.pending;
     if (!batch || lane.active || batch.scheduled || batch.timer) return;
     batch.scheduled = true;
-    this.track(this.runWhenReady(server, lane, batch).then(() => {
-      batch.scheduled = false;
-      if (this.lanes.get(server) !== lane) return;
-      if (lane.pending || lane.retry) this.start(server, lane);
-      else if (!lane.active) this.lanes.delete(server);
-    }).catch((error: unknown) => {
-      this.onFailure(server, "reconcile", error);
-      this.cancel(server);
-    }));
+    this.track(
+      this.runWhenReady(server, lane, batch)
+        .then(() => {
+          batch.scheduled = false;
+          if (this.lanes.get(server) !== lane) return;
+          if (lane.pending || lane.retry) this.start(server, lane);
+          else if (!lane.active) this.lanes.delete(server);
+        })
+        .catch((error: unknown) => {
+          this.onFailure(server, "reconcile", error);
+          this.cancel(server);
+        }),
+    );
   }
 
   private async runWhenReady(server: ServerId, lane: ServerLane, batch: SyncBatch): Promise<void> {
     for (;;) {
       await this.lock.idle(server);
       const released = await this.attempts.run(async () => {
-        if (this.lanes.get(server) !== lane || batch.timer || (lane.retry && lane.retry !== batch)) return true;
+        if (this.lanes.get(server) !== lane || batch.timer || (lane.retry && lane.retry !== batch))
+          return true;
         // A Command can start while this batch waits for capacity. Release the permit rather than
         // holding it while waiting; other Servers and Commands make progress independently.
         const running = this.lock.tryRun(server, async () => {
@@ -219,9 +241,15 @@ export class SyncScheduler {
     if (this.lanes.get(server) !== lane) return;
     batch.report.merge(report.toResult());
     const result = batch.report.toResult();
-    if (batch.pause) result.feedback.unshift({ level: "info", text: "Sync resumed after Discord's rate limit." });
+    if (batch.pause)
+      result.feedback.unshift({ level: "info", text: "Sync resumed after Discord's rate limit." });
     const update: SyncUpdate = { kind: "finished", result };
-    if (batch.retainEmpty || result.changes.length || result.feedback.length || !this.latest.has(server)) {
+    if (
+      batch.retainEmpty ||
+      result.changes.length ||
+      result.feedback.length ||
+      !this.latest.has(server)
+    ) {
       this.remember(server, update);
     }
     this.publish(server, batch, update);
@@ -229,7 +257,10 @@ export class SyncScheduler {
   }
 
   private pause(server: ServerId, lane: ServerLane, batch: SyncBatch, error: RateLimitError): void {
-    batch.delay = Math.max(error.retryAfterMs, Math.min(batch.delay * 2, SyncScheduler.MAX_BACKOFF_MS));
+    batch.delay = Math.max(
+      error.retryAfterMs,
+      Math.min(batch.delay * 2, SyncScheduler.MAX_BACKOFF_MS),
+    );
     const retryAt = Date.now() + batch.delay;
     const result = batch.report.toResult();
     result.feedback.unshift({
@@ -252,14 +283,17 @@ export class SyncScheduler {
       changeCount: update.result.changes.length,
       retryAt: update.kind === "paused" ? update.retryAt : undefined,
       feedback: SyncScheduler.summaryFeedback(update.result).map((message) => ({
-        ...message, text: message.text.slice(0, 240).toWellFormed(),
+        ...message,
+        text: message.text.slice(0, 240).toWellFormed(),
       })),
     });
   }
 
   private static summaryFeedback(result: SyncResult): FeedbackMessage[] {
     const errors = result.feedback.filter((message) => message.level === "error").slice(-2);
-    const other = result.feedback.filter((message) => message.level !== "error").slice(0, 6 - errors.length);
+    const other = result.feedback
+      .filter((message) => message.level !== "error")
+      .slice(0, 6 - errors.length);
     return [...errors, ...other];
   }
 
@@ -267,7 +301,12 @@ export class SyncScheduler {
     for (const observer of batch.observers.keys()) this.notify(server, batch, observer, update);
   }
 
-  private notify(server: ServerId, batch: SyncBatch, observer: SyncObserver, update: SyncUpdate): void {
+  private notify(
+    server: ServerId,
+    batch: SyncBatch,
+    observer: SyncObserver,
+    update: SyncUpdate,
+  ): void {
     const delivery = (batch.observers.get(observer) ?? Promise.resolve())
       .then(() => this.deliveries.run(() => observer(server, update)))
       .catch((error: unknown) => this.onFailure(server, "notify", error));
@@ -281,6 +320,12 @@ export class SyncScheduler {
   }
 
   private static cancelled(): SyncUpdate {
-    return { kind: "cancelled", result: SyncReport.single("warning", "Sync cancelled because the bot left the Server or stopped.") };
+    return {
+      kind: "cancelled",
+      result: SyncReport.single(
+        "warning",
+        "Sync cancelled because the bot left the Server or stopped.",
+      ),
+    };
   }
 }

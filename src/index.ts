@@ -8,7 +8,11 @@ try {
   operation = "start_application";
   await new Application(config).start();
 } catch (error) {
-  const configFields = error instanceof MissingConfigError ? ` missing=${error.variables.join(",")}` : "";
-  Logger.write(LogLevel.error, `startup_failed operation=${operation} ${Logger.failure(error)}${configFields}`);
+  const configFields =
+    error instanceof MissingConfigError ? ` missing=${error.variables.join(",")}` : "";
+  Logger.write(
+    LogLevel.error,
+    `startup_failed operation=${operation} ${Logger.failure(error)}${configFields}`,
+  );
   process.exit(1);
 }

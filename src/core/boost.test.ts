@@ -21,9 +21,11 @@ function setup(boostLevel: number) {
     }
     return ids;
   };
-  const named = (prefix: string) => discord.emojis(S).filter((e) => e.name.startsWith(prefix)).length;
+  const named = (prefix: string) =>
+    discord.emojis(S).filter((e) => e.name.startsWith(prefix)).length;
   const hand = (count: number, animated = false) => {
-    for (let i = 0; i < count; i++) discord.seedEmoji(S, { name: `hand${animated ? "a" : "s"}${i}`, animated });
+    for (let i = 0; i < count; i++)
+      discord.seedEmoji(S, { name: `hand${animated ? "a" : "s"}${i}`, animated });
   };
   return { discord, sevenTv, core, emotes, named, hand };
 }
@@ -90,7 +92,9 @@ describe("boost level drops, animated quota", () => {
     expect(named("handa")).toBe(10);
     expect(named("req")).toBe(20);
     expect(named("src")).toBe(20);
-    expect(r.feedback.some((f) => f.level === "warning" && /animated emoji limit/i.test(f.text))).toBe(true);
+    expect(
+      r.feedback.some((f) => f.level === "warning" && /animated emoji limit/i.test(f.text)),
+    ).toBe(true);
   });
 });
 
@@ -131,9 +135,12 @@ describe("catch-up reconcile", () => {
     discord.setBoostLevel(S, 1);
 
     await core.reconcile(S);
-    expect(discord.emojis(S).map((e) => e.name).sort()).toEqual(
-      ["Renamed3", "handmade", "src4", "src5", "src6", "src7"].sort(),
-    );
+    expect(
+      discord
+        .emojis(S)
+        .map((e) => e.name)
+        .sort(),
+    ).toEqual(["Renamed3", "handmade", "src4", "src5", "src6", "src7"].sort());
     const st = await core.status(S);
     expect(st.quotas.static.byTier).toMatchObject({ reserved: 1, source: 5 });
 
@@ -151,7 +158,9 @@ describe("missing Manage Expressions", () => {
     discord.revokeManageExpressions(S);
     sevenTv.setEmotes("setA", "A", emotes("src", 5));
     const r = await core.reconcile(S);
-    expect(r.feedback.some((f) => f.level === "error" && /Manage Expressions/.test(f.text))).toBe(true);
+    expect(r.feedback.some((f) => f.level === "error" && /Manage Expressions/.test(f.text))).toBe(
+      true,
+    );
     expect(discord.emojis(S)).toHaveLength(3);
   });
 
@@ -160,6 +169,8 @@ describe("missing Manage Expressions", () => {
     sevenTv.addEmote({ id: "e1", name: "Pog", animated: false });
     discord.revokeManageExpressions(S);
     const r = await addRequestedEmote(core, S, "e1");
-    expect(r.feedback.some((f) => f.level === "error" && /Manage Expressions/.test(f.text))).toBe(true);
+    expect(r.feedback.some((f) => f.level === "error" && /Manage Expressions/.test(f.text))).toBe(
+      true,
+    );
   });
 });

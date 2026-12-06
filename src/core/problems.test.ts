@@ -14,14 +14,20 @@ function setup() {
   const core = new SyncCore(sevenTv, discord, new FakeStore());
   sevenTv.addUser({ id: "u1", username: "streamer", activeSetId: "setA" });
   const emotes = (ids: string[]) => {
-    for (const id of ids) sevenTv.addEmote({ id, name: id.toUpperCase().repeat(2), animated: false });
+    for (const id of ids)
+      sevenTv.addEmote({ id, name: id.toUpperCase().repeat(2), animated: false });
   };
-  const names = () => discord.emojis(S).map((e) => e.name).sort();
+  const names = () =>
+    discord
+      .emojis(S)
+      .map((e) => e.name)
+      .sort();
   const problems = async () => (await core.status(S)).problems.filter((p) => p.kind !== "pending");
   return { discord, sevenTv, core, emotes, names, problems };
 }
 
-const warnings = (r: { feedback: { level: string; text: string }[] }) => r.feedback.filter((f) => f.level === "warning");
+const warnings = (r: { feedback: { level: string; text: string }[] }) =>
+  r.feedback.filter((f) => f.level === "warning");
 
 describe("problems only show what is current", () => {
   test("a too-large problem goes away when the emote leaves the Source Set", async () => {
@@ -82,12 +88,16 @@ describe("problems only show what is current", () => {
     await core.apply(S, new SetTrendingCommand(true));
     discord.failCreatesAfter(S, 0, new Error("cannot upload"));
     await addRequestedEmote(core, S, "b");
-    expect((await core.status(S)).problems).toMatchObject([{ kind: "pending", sevenTvEmoteId: "a" }]);
+    expect((await core.status(S)).problems).toMatchObject([
+      { kind: "pending", sevenTvEmoteId: "a" },
+    ]);
 
     const trending = spyOn(sevenTv, "getTrending").mockRejectedValueOnce(new Error("7TV outage"));
     try {
       await expect(core.reconcile(S)).rejects.toThrow("7TV outage");
-      expect((await core.status(S)).problems).toMatchObject([{ kind: "pending", sevenTvEmoteId: "a" }]);
+      expect((await core.status(S)).problems).toMatchObject([
+        { kind: "pending", sevenTvEmoteId: "a" },
+      ]);
     } finally {
       trending.mockRestore();
     }
@@ -211,7 +221,11 @@ describe("removing a mirrored emote", () => {
     sevenTv.setEmotes("setA", "Main", ["r"]);
     await core.linkSourceSet(S, userLink);
     const result = await core.removeEmote(S, "mine");
-    expect(warnings(result).map((f) => f.text).join(" ")).toContain("Source Set");
+    expect(
+      warnings(result)
+        .map((f) => f.text)
+        .join(" "),
+    ).toContain("Source Set");
     expect(names()).toEqual([]);
     await core.reconcile(S);
     expect(names()).toEqual(["RR"]);

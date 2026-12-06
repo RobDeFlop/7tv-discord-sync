@@ -21,7 +21,9 @@ test("lines keep whole entries within the limit and count the rest", () => {
 
 test("cards carry the tone colour, icon and shared footer", () => {
   expect(EmbedStyle.card({ tone: "error", title: "Failed", description: "" })).toEqual({
-    color: 0xed4245, title: "❌ Failed", footer: { text: "7TV Discord Sync" },
+    color: 0xed4245,
+    title: "❌ Failed",
+    footer: { text: "7TV Discord Sync" },
   });
   expect(EmbedStyle.card({ tone: "neutral", title: "Cancelled" }).title).toBe("Cancelled");
 });

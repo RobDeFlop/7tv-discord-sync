@@ -11,10 +11,18 @@ export class Logger {
     const line = `${new Date().toISOString()} ${LogLevel[level].toUpperCase()} ${message}`;
 
     switch (level) {
-      case LogLevel.debug: console.debug(line); break;
-      case LogLevel.info: console.info(line); break;
-      case LogLevel.warn: console.warn(line); break;
-      case LogLevel.error: console.error(line); break;
+      case LogLevel.debug:
+        console.debug(line);
+        break;
+      case LogLevel.info:
+        console.info(line);
+        break;
+      case LogLevel.warn:
+        console.warn(line);
+        break;
+      case LogLevel.error:
+        console.error(line);
+        break;
     }
   }
 
@@ -31,7 +39,8 @@ export class Logger {
       if (cause !== undefined) fields.push(`cause=${Logger.errorClass(cause)}`);
       for (const key of ["status", "code"]) {
         const value = Logger.ownValue(error, key) ?? Logger.ownValue(cause, key);
-        if (typeof value === "number" && Number.isSafeInteger(value)) fields.push(`${key}=${value}`);
+        if (typeof value === "number" && Number.isSafeInteger(value))
+          fields.push(`${key}=${value}`);
       }
       return fields.join(" ");
     } catch {
@@ -56,10 +65,14 @@ export class Logger {
 
   private static minimum(): LogLevel {
     switch (process.env.LOG_LEVEL?.toLowerCase()) {
-      case "debug": return LogLevel.debug;
-      case "warn": return LogLevel.warn;
-      case "error": return LogLevel.error;
-      default: return LogLevel.info;
+      case "debug":
+        return LogLevel.debug;
+      case "warn":
+        return LogLevel.warn;
+      case "error":
+        return LogLevel.error;
+      default:
+        return LogLevel.info;
     }
   }
 }

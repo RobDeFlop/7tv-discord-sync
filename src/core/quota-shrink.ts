@@ -16,7 +16,12 @@ export class QuotaShrink {
     }
   }
 
-  private async shrink(synced: SyncedServer, report: SyncReport, quota: Quota, excess: number): Promise<void> {
+  private async shrink(
+    synced: SyncedServer,
+    report: SyncReport,
+    quota: Quota,
+    excess: number,
+  ): Promise<void> {
     if (excess <= 0) return;
     const { state } = synced;
     for (const managed of state.lowestPrecedence(quota, excess)) {

@@ -9,13 +9,23 @@ import type {
   TierUsage,
   Quota,
 } from "../domain/index.ts";
-import { RateLimitError, type DiscordPort, type SevenTvChange, type SevenTvPort, type StorePort } from "../ports/index.ts";
+import {
+  RateLimitError,
+  type DiscordPort,
+  type SevenTvChange,
+  type SevenTvPort,
+  type StorePort,
+} from "../ports/index.ts";
 import { Logger, LogLevel } from "../logger.ts";
 import { AddEmoteCommand } from "./commands/add-emote-command.ts";
 import { RemoveEmoteCommand } from "./commands/remove-emote-command.ts";
 import { LinkSourceSetCommand } from "./commands/link-source-set-command.ts";
 import type { Command } from "./commands/command.ts";
-import { RequestedEmoteProposals, type ConfirmableEmoteProposal, type RequestedEmoteProposal } from "./requested-emote-proposal.ts";
+import {
+  RequestedEmoteProposals,
+  type ConfirmableEmoteProposal,
+  type RequestedEmoteProposal,
+} from "./requested-emote-proposal.ts";
 import { QuotaShrink } from "./quota-shrink.ts";
 import { Reconciler } from "./reconciler.ts";
 import { ServerLock } from "./server-lock.ts";
@@ -29,7 +39,11 @@ import type { SyncedServer } from "./synced-server.ts";
 
 export * from "./commands/index.ts";
 export type { SyncObserver, SyncUpdate } from "./sync-scheduler.ts";
-export type { ConfirmableEmoteProposal, RequestedEmoteProposal, UploadProposal } from "./requested-emote-proposal.ts";
+export type {
+  ConfirmableEmoteProposal,
+  RequestedEmoteProposal,
+  UploadProposal,
+} from "./requested-emote-proposal.ts";
 
 /** The sync core's public interface. */
 export class SyncCore {
@@ -56,13 +70,21 @@ export class SyncCore {
       new SourceSetMirror(sevenTv, this.allocator),
       new TrendingFill(sevenTv, this.allocator),
     );
-    this.scheduler = new SyncScheduler(this.lock, (server, report) =>
-      this.session.run(server, report, (synced) => reconciler.reconcile(synced, report)), onSyncFailure);
+    this.scheduler = new SyncScheduler(
+      this.lock,
+      (server, report) =>
+        this.session.run(server, report, (synced) => reconciler.reconcile(synced, report)),
+      onSyncFailure,
+    );
   }
 
   /** Prepare an emote preview without saving state or changing any Discord emojis. */
   public async prepareEmoteAdd(server: ServerId, link: string): Promise<RequestedEmoteProposal> {
-    return this.proposals.prepare(await this.session.load(server), await this.sevenTv.resolveEmoteLink(link), "full-frame");
+    return this.proposals.prepare(
+      await this.session.load(server),
+      await this.sevenTv.resolveEmoteLink(link),
+      "full-frame",
+    );
   }
 
   public async prepareEmoteSearch(server: ServerId, name: string): Promise<RequestedEmoteProposal> {
@@ -70,24 +92,46 @@ export class SyncCore {
     try {
       emote = await this.sevenTv.findEmoteByExactName(name);
     } catch (error) {
-      Logger.write(LogLevel.warn, `emote_search_unavailable operation=prepare_preview server=${Logger.field(server)} ${Logger.failure(error)}`);
-      return { kind: "refused", feedback: { level: "error", text: "Could not search 7TV. Try again in a moment." } };
+      Logger.write(
+        LogLevel.warn,
+        `emote_search_unavailable operation=prepare_preview server=${Logger.field(server)} ${Logger.failure(error)}`,
+      );
+      return {
+        kind: "refused",
+        feedback: { level: "error", text: "Could not search 7TV. Try again in a moment." },
+      };
     }
-    if (!emote) return { kind: "refused", feedback: { level: "info", text: "No exact emote name matched your search on 7TV." } };
+    if (!emote)
+      return {
+        kind: "refused",
+        feedback: { level: "info", text: "No exact emote name matched your search on 7TV." },
+      };
     return this.proposals.prepare(await this.session.load(server), emote, "full-frame");
   }
 
   /** Prepare a square crop from the source artwork, without writing or reserving a Slot. */
-  public async prepareEmoteCrop(server: ServerId, emote: SevenTvEmote, framing: SquareCropFraming = "square-crop"): Promise<RequestedEmoteProposal> {
+  public async prepareEmoteCrop(
+    server: ServerId,
+    emote: SevenTvEmote,
+    framing: SquareCropFraming = "square-crop",
+  ): Promise<RequestedEmoteProposal> {
     return this.proposals.prepare(await this.session.load(server), emote, framing);
   }
 
-  public linkSourceSet(server: ServerId, link: string, observer?: SyncObserver): Promise<SyncResult> {
+  public linkSourceSet(
+    server: ServerId,
+    link: string,
+    observer?: SyncObserver,
+  ): Promise<SyncResult> {
     return this.apply(server, new LinkSourceSetCommand(link, this.sevenTv), observer);
   }
 
   /** Confirm the exact preview, or return typed feedback whose `reason` tells the caller how an admin can retry. */
-  public addEmote(server: ServerId, proposal: ConfirmableEmoteProposal, name?: string): Promise<SyncResult> {
+  public addEmote(
+    server: ServerId,
+    proposal: ConfirmableEmoteProposal,
+    name?: string,
+  ): Promise<SyncResult> {
     return this.apply(server, new AddEmoteCommand(proposal, name, this.proposals));
   }
 
@@ -101,37 +145,54 @@ export class SyncCore {
    * otherwise await the reconcile too. Unexpected Command errors reject; unexpected reconcile
    * failures are published as feedback to observers and thrown for callers without one.
    */
-  public async apply(server: ServerId, command: Command, observer?: SyncObserver): Promise<SyncResult> {
+  public async apply(
+    server: ServerId,
+    command: Command,
+    observer?: SyncObserver,
+  ): Promise<SyncResult> {
     if (this.stopping || this.removals.has(server)) {
       const result = SyncCore.cancelledCommand();
       if (observer) await observer(server, { kind: "cancelled", result });
       return result;
     }
-    const committed = this.lock.run(server, async () => {
-      if (this.removals.has(server)) return { result: SyncCore.cancelledCommand(), cancelled: true };
-      const report = new SyncReport();
-      let applied = false;
-      try {
-        await this.session.run(server, report, async (synced) => {
-          await command.execute(synced, report);
-          applied = true;
-        });
-      } catch (error) {
-        if (!(error instanceof RateLimitError)) throw error;
-        if (this.removals.has(server)) return { result: SyncCore.cancelledCommand(), cancelled: true };
-        const pause = this.scheduler.recover(server, error, report.toResult());
-        report.say("warning", `Discord stopped this command before it finished. ${pause} Retry the command after sync resumes.`);
-      }
-      if (this.removals.has(server)) return { result: SyncCore.cancelledCommand(), cancelled: true };
-      const result = report.toResult();
-      const completion = applied && command.requestsSync
-        ? this.scheduler.request(server, observer && ((target, update) => observer(target, update, result.feedback)))
-        : undefined;
-      return { result, completion };
-    }).then(async ({ result, completion, cancelled }) => {
-      if (!completion && observer) await observer(server, { kind: cancelled ? "cancelled" : "finished", result });
-      return { result, completion };
-    });
+    const committed = this.lock
+      .run(server, async () => {
+        if (this.removals.has(server))
+          return { result: SyncCore.cancelledCommand(), cancelled: true };
+        const report = new SyncReport();
+        let applied = false;
+        try {
+          await this.session.run(server, report, async (synced) => {
+            await command.execute(synced, report);
+            applied = true;
+          });
+        } catch (error) {
+          if (!(error instanceof RateLimitError)) throw error;
+          if (this.removals.has(server))
+            return { result: SyncCore.cancelledCommand(), cancelled: true };
+          const pause = this.scheduler.recover(server, error, report.toResult());
+          report.say(
+            "warning",
+            `Discord stopped this command before it finished. ${pause} Retry the command after sync resumes.`,
+          );
+        }
+        if (this.removals.has(server))
+          return { result: SyncCore.cancelledCommand(), cancelled: true };
+        const result = report.toResult();
+        const completion =
+          applied && command.requestsSync
+            ? this.scheduler.request(
+                server,
+                observer && ((target, update) => observer(target, update, result.feedback)),
+              )
+            : undefined;
+        return { result, completion };
+      })
+      .then(async ({ result, completion, cancelled }) => {
+        if (!completion && observer)
+          await observer(server, { kind: cancelled ? "cancelled" : "finished", result });
+        return { result, completion };
+      });
     this.commandTasks.add(committed);
     const remove = () => this.commandTasks.delete(committed);
     void committed.then(remove, remove);
@@ -140,7 +201,10 @@ export class SyncCore {
 
     const done = await completion;
     if (done.error) throw done.error.cause;
-    return { changes: done.result.changes, feedback: [...result.feedback, ...done.result.feedback] };
+    return {
+      changes: done.result.changes,
+      feedback: [...result.feedback, ...done.result.feedback],
+    };
   }
 
   /**
@@ -184,14 +248,18 @@ export class SyncCore {
     const running = this.removals.get(server);
     if (running) return running;
     this.scheduler.cancel(server);
-    const removal = this.lock.run(server, () => this.store.remove(server))
+    const removal = this.lock
+      .run(server, () => this.store.remove(server))
       .finally(() => this.removals.delete(server));
     this.removals.set(server, removal);
     return removal;
   }
 
   private static cancelledCommand(): SyncResult {
-    return SyncReport.single("warning", "Command cancelled because the bot left this Server or is stopping.");
+    return SyncReport.single(
+      "warning",
+      "Command cancelled because the bot left this Server or is stopping.",
+    );
   }
 
   public async syncIdle(): Promise<void> {
@@ -227,7 +295,9 @@ export class SyncCore {
 
   private async tierUsage(synced: SyncedServer, quota: Quota): Promise<TierUsage> {
     const usage = await synced.usage(quota);
-    const tierOf = new Map<string, Tier>(synced.state.managedEmotes.map((m) => [m.discordEmojiId, m.tier]));
+    const tierOf = new Map<string, Tier>(
+      synced.state.managedEmotes.map((m) => [m.discordEmojiId, m.tier]),
+    );
     const byTier: Record<Tier, number> = { reserved: 0, requested: 0, source: 0, trending: 0 };
     const inQuota = synced.emojisIn(quota);
     for (const e of inQuota) byTier[tierOf.get(e.id) ?? "reserved"]++;

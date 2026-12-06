@@ -40,7 +40,14 @@ function setup() {
     pollIntervalMs: 0,
   });
   const changes: SevenTvChange[] = [];
-  return { adapter, sets, users, sockets, changes, listen: () => adapter.subscribe((c) => changes.push(c)) };
+  return {
+    adapter,
+    sets,
+    users,
+    sockets,
+    changes,
+    listen: () => adapter.subscribe((c) => changes.push(c)),
+  };
 }
 
 test("subscribes to watched set and user over the EventAPI after hello", async () => {
@@ -76,11 +83,17 @@ test("a user connections update emits active-set-switched; unrelated user update
   await t.adapter.getUser(fx.USER_ID);
   t.listen();
   t.sockets[0]!.receive(hello);
-  t.sockets[0]!.receive({ op: 0, d: { type: "user.update", body: { id: fx.USER_ID, updated: [{ key: "avatar_url" }] } } });
+  t.sockets[0]!.receive({
+    op: 0,
+    d: { type: "user.update", body: { id: fx.USER_ID, updated: [{ key: "avatar_url" }] } },
+  });
   expect(t.changes).toEqual([]);
   t.sockets[0]!.receive({
     op: 0,
-    d: { type: "user.update", body: { id: fx.USER_ID, updated: [{ key: "connections", nested: true }] } },
+    d: {
+      type: "user.update",
+      body: { id: fx.USER_ID, updated: [{ key: "connections", nested: true }] },
+    },
   });
   expect(t.changes).toEqual([{ type: "active-set-switched", userId: fx.USER_ID }]);
 });
@@ -106,13 +119,28 @@ test("malformed EventAPI frames and socket errors are logged without dropping la
     expect(t.changes).toEqual([]);
     expect(warn.mock.calls).toEqual([
       [expect.stringMatching(/seventv_event_invalid operation=decode error=SyntaxError$/)],
-      [expect.stringMatching(/seventv_event_invalid operation=validate_envelope reason=invalid_opcode$/)],
-      [expect.stringMatching(/seventv_event_invalid operation=validate_hello reason=invalid_heartbeat_interval$/)],
-      [expect.stringMatching(/seventv_event_invalid operation=validate_dispatch reason=invalid_changes$/)],
+      [
+        expect.stringMatching(
+          /seventv_event_invalid operation=validate_envelope reason=invalid_opcode$/,
+        ),
+      ],
+      [
+        expect.stringMatching(
+          /seventv_event_invalid operation=validate_hello reason=invalid_heartbeat_interval$/,
+        ),
+      ],
+      [
+        expect.stringMatching(
+          /seventv_event_invalid operation=validate_dispatch reason=invalid_changes$/,
+        ),
+      ],
       [expect.stringMatching(/seventv_socket_failed operation=receive error=Error$/)],
       [expect.stringMatching(/seventv_socket_failed operation=server_error code=4005$/)],
     ]);
-    socket.receive({ op: 0, d: { type: "user.update", body: { id: fx.USER_ID, updated: [{ key: "connections" }] } } });
+    socket.receive({
+      op: 0,
+      d: { type: "user.update", body: { id: fx.USER_ID, updated: [{ key: "connections" }] } },
+    });
     expect(t.changes).toEqual([{ type: "active-set-switched", userId: fx.USER_ID }]);
   } finally {
     warn.mockRestore();
@@ -146,10 +174,12 @@ test("reconnects after a drop and resubscribes", async () => {
     if (!reconnectedSocket) throw new Error("Expected EventAPI to reconnect");
     expect(reconnectedSocket.sent).toEqual([]);
     reconnectedSocket.receive(hello);
-    expect(reconnectedSocket.sent).toEqual([{
-      op: 35,
-      d: { type: "emote_set.update", condition: { object_id: fx.SET_ID } },
-    }]);
+    expect(reconnectedSocket.sent).toEqual([
+      {
+        op: 35,
+        d: { type: "emote_set.update", condition: { object_id: fx.SET_ID } },
+      },
+    ]);
   } finally {
     unsubscribe();
     jest.useRealTimers();
@@ -185,9 +215,15 @@ test("failed 7TV polls report the operation and continue polling watched objects
     t.users.set(fx.USER_ID, { ...fx.user, connections: [null] });
     t.sets.set(fx.SET_ID, { ...fx.emoteSet, emotes: [] });
     await t.adapter.pollOnce();
-    expect(warn.mock.calls).toEqual([[expect.stringMatching(
-      new RegExp(`seventv_poll_failed operation=get_user object=${fx.USER_ID} error=InvalidSevenTvPayloadError$`),
-    )]]);
+    expect(warn.mock.calls).toEqual([
+      [
+        expect.stringMatching(
+          new RegExp(
+            `seventv_poll_failed operation=get_user object=${fx.USER_ID} error=InvalidSevenTvPayloadError$`,
+          ),
+        ),
+      ],
+    ]);
     expect(t.changes).toEqual([{ type: "set-changed", setId: fx.SET_ID }]);
     t.users.set(fx.USER_ID, fx.userWithoutSet);
     await t.adapter.pollOnce();

@@ -102,14 +102,28 @@ export type EmoteAddNameConflictReason = "emote-name-taken" | "emote-name-change
 export interface FeedbackMessage {
   level: "info" | "warning" | "error";
   text: string;
-  reason?: EmoteAddNameConflictReason | "emote-promotion-unavailable" | "emote-slot-changed" | "emote-crop-unavailable";
+  reason?:
+    | EmoteAddNameConflictReason
+    | "emote-promotion-unavailable"
+    | "emote-slot-changed"
+    | "emote-crop-unavailable";
 }
 
 /** What a sync did to a Server's emojis. */
 export type Change =
-  | { type: "created"; name: string; animated: boolean; sevenTvEmoteId: SevenTvEmoteId; tier: ManagedTier }
+  | {
+      type: "created";
+      name: string;
+      animated: boolean;
+      sevenTvEmoteId: SevenTvEmoteId;
+      tier: ManagedTier;
+    }
   | { type: "renamed"; from: string; to: string }
-  | { type: "deleted"; name: string; reason: "replaced" | "removed" | "displaced" | "unlinked" | "trending-off" | "boost-lost" }
+  | {
+      type: "deleted";
+      name: string;
+      reason: "replaced" | "removed" | "displaced" | "unlinked" | "trending-off" | "boost-lost";
+    }
   | { type: "reserved"; name: string };
 
 export interface SyncResult {

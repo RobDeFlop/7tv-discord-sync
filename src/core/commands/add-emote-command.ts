@@ -1,4 +1,7 @@
-import type { RequestedEmoteProposals, ConfirmableEmoteProposal } from "../requested-emote-proposal.ts";
+import type {
+  RequestedEmoteProposals,
+  ConfirmableEmoteProposal,
+} from "../requested-emote-proposal.ts";
 import type { SyncReport } from "../sync-report.ts";
 import type { SyncedServer } from "../synced-server.ts";
 import { Command } from "./command.ts";

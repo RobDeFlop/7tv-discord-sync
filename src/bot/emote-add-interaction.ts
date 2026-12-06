@@ -2,7 +2,13 @@ import type { APIEmbed } from "discord.js";
 import type { ServerId } from "../domain/index.ts";
 import type { EmoteFramingToggle, EmoteNudge, SlashReply } from "./slash-request.ts";
 
-export type EmoteAddButtonKind = "replace" | "add" | "name" | "cancel" | EmoteFramingToggle | EmoteNudge;
+export type EmoteAddButtonKind =
+  | "replace"
+  | "add"
+  | "name"
+  | "cancel"
+  | EmoteFramingToggle
+  | EmoteNudge;
 
 export type EmoteAddAction = { kind: EmoteAddButtonKind } | { kind: "submit"; name: string };
 

@@ -32,7 +32,10 @@ export class GatewayEvents {
     try {
       await this.core.removeServer(server);
     } catch (error) {
-      Logger.write(LogLevel.error, `server_remove_failed operation=remove_state server=${Logger.field(server)} ${Logger.failure(error)}`);
+      Logger.write(
+        LogLevel.error,
+        `server_remove_failed operation=remove_state server=${Logger.field(server)} ${Logger.failure(error)}`,
+      );
     }
   }
 
@@ -53,7 +56,9 @@ export class GatewayEvents {
   }
 
   public listenToSevenTv(sevenTv: SevenTvPort): () => void {
-    return sevenTv.subscribe((change) => { void this.queueChange(change); });
+    return sevenTv.subscribe((change) => {
+      void this.queueChange(change);
+    });
   }
 
   /** Reconcile present Servers and remove state for Servers that left while the bot was offline. */
@@ -93,7 +98,10 @@ export class GatewayEvents {
           const present = new Set(this.servers.serverIds());
           for (const server of targets) if (present.has(server)) this.queue(server);
         } catch (error) {
-          Logger.write(LogLevel.error, `seventv_change_failed operation=find_targets ${Logger.failure(error)}`);
+          Logger.write(
+            LogLevel.error,
+            `seventv_change_failed operation=find_targets ${Logger.failure(error)}`,
+          );
         }
       }
     } finally {
@@ -103,7 +111,10 @@ export class GatewayEvents {
 
   private queue(server: ServerId): void {
     void this.core.reconcile(server, this.deliveries, "automatic").catch((error: unknown) => {
-      Logger.write(LogLevel.error, `sync_failed operation=schedule server=${Logger.field(server)} ${Logger.failure(error)}`);
+      Logger.write(
+        LogLevel.error,
+        `sync_failed operation=schedule server=${Logger.field(server)} ${Logger.failure(error)}`,
+      );
     });
   }
 }

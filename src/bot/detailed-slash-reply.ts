@@ -16,7 +16,9 @@ export class DetailedSlashReply {
   public text(): string {
     const title = this.embed.title ? `**${this.embed.title}**` : undefined;
     const fields = (this.embed.fields ?? []).map(({ name, value }) => `**${name}**\n${value}`);
-    const sections = [title, this.embed.url, this.embed.description, ...fields].filter(Boolean).join("\n\n");
+    const sections = [title, this.embed.url, this.embed.description, ...fields]
+      .filter(Boolean)
+      .join("\n\n");
     return EmbedStyle.clip(sections, DetailedSlashReply.MAX_MESSAGE);
   }
 }

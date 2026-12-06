@@ -7,7 +7,10 @@ import { Command } from "./command.ts";
 
 /** Remove a Managed Emote by its Discord name. */
 export class RemoveEmoteCommand extends Command {
-  public constructor(private readonly name: string, private readonly sevenTv: SevenTvPort) {
+  public constructor(
+    private readonly name: string,
+    private readonly sevenTv: SevenTvPort,
+  ) {
     super();
   }
 
@@ -16,7 +19,11 @@ export class RemoveEmoteCommand extends Command {
     const emoji = synced.findEmojiByName(this.name);
     if (!emoji) return report.say("error", `No emoji named ${this.name} on this Server.`);
     const managed = state.findManagedByEmoji(emoji.id);
-    if (!managed) return report.say("error", `${this.name} was not created by this bot, so it cannot be removed here.`);
+    if (!managed)
+      return report.say(
+        "error",
+        `${this.name} was not created by this bot, so it cannot be removed here.`,
+      );
     await synced.removeManaged(managed, report, "removed");
     report.say("info", `Removed ${this.name}.`);
     const warning = await this.comesBackWarning(synced.id, managed, state.linkedUserId);
@@ -24,11 +31,17 @@ export class RemoveEmoteCommand extends Command {
   }
 
   /** Removing a mirrored emote is not remembered, so say when it will return. */
-  private async comesBackWarning(server: ServerId, managed: ManagedEmote, linked: SevenTvUserId | null): Promise<string | null> {
-    if (managed.tier === "trending") return "Trending Fill may fill this slot again on the next sync.";
+  private async comesBackWarning(
+    server: ServerId,
+    managed: ManagedEmote,
+    linked: SevenTvUserId | null,
+  ): Promise<string | null> {
+    if (managed.tier === "trending")
+      return "Trending Fill may fill this slot again on the next sync.";
     if (managed.tier === "requested") {
       if (!linked) return null;
-      const unknown = "Could not check the Source Set. If this emote is in it, it will come back on the next sync.";
+      const unknown =
+        "Could not check the Source Set. If this emote is in it, it will come back on the next sync.";
       let operation = "get_user";
       const fields = `server=${Logger.field(server)} emote=${Logger.field(managed.sevenTvEmoteId)}`;
       try {
@@ -37,12 +50,20 @@ export class RemoveEmoteCommand extends Command {
           if (!user.activeSetId) return null;
           operation = "get_set";
           const set = await this.sevenTv.getSet(user.activeSetId);
-          if (set) return set.emotes.some((emote) => emote.id === managed.sevenTvEmoteId)
-            ? this.sourceSetWarning() : null;
+          if (set)
+            return set.emotes.some((emote) => emote.id === managed.sevenTvEmoteId)
+              ? this.sourceSetWarning()
+              : null;
         }
-        Logger.write(LogLevel.warn, `source_set_check_failed operation=${operation} ${fields} reason=not_found`);
+        Logger.write(
+          LogLevel.warn,
+          `source_set_check_failed operation=${operation} ${fields} reason=not_found`,
+        );
       } catch (error) {
-        Logger.write(LogLevel.warn, `source_set_check_failed operation=${operation} ${fields} ${Logger.failure(error)}`);
+        Logger.write(
+          LogLevel.warn,
+          `source_set_check_failed operation=${operation} ${fields} ${Logger.failure(error)}`,
+        );
       }
       return unknown;
     }

@@ -9,7 +9,9 @@ import { servers } from "./schema.ts";
 
 /** Stores each Server's ServerState snapshot in one Postgres row. Pass `config.databaseUrl`. */
 export class PostgresStore extends StorePort {
-  private static readonly MIGRATIONS_FOLDER = fileURLToPath(new URL("./migrations", import.meta.url));
+  private static readonly MIGRATIONS_FOLDER = fileURLToPath(
+    new URL("./migrations", import.meta.url),
+  );
 
   private readonly client: ReturnType<typeof postgres>;
   private readonly db: PostgresJsDatabase;

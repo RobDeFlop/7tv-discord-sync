@@ -19,7 +19,8 @@ export class SourceUnlinkSlashCommand extends SlashCommand {
 
   protected async run(server: ServerId, request: SlashRequest): Promise<SlashReply> {
     const emotes = request.option("emotes");
-    if (emotes !== "delete" && emotes !== "keep") throw new SlashOptionError("Choose whether to delete or keep the Source Set's emotes.");
+    if (emotes !== "delete" && emotes !== "keep")
+      throw new SlashOptionError("Choose whether to delete or keep the Source Set's emotes.");
     return this.apply(server, new UnlinkSourceSetCommand(emotes === "keep"));
   }
 }

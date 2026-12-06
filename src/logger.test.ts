@@ -13,9 +13,15 @@ test("write sends one timestamped message to the matching console method", () =>
   for (const method of ["debug", "info", "warn", "error"] as const) {
     const output = spyOn(console, method).mockImplementation(() => {});
     Logger.write(LogLevel[method], "example operation=logger_test");
-    expect(output.mock.calls).toEqual([[expect.stringMatching(new RegExp(
-      `^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z ${method.toUpperCase()} example operation=logger_test$`,
-    ))]]);
+    expect(output.mock.calls).toEqual([
+      [
+        expect.stringMatching(
+          new RegExp(
+            `^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z ${method.toUpperCase()} example operation=logger_test$`,
+          ),
+        ),
+      ],
+    ]);
   }
 });
 
@@ -23,7 +29,11 @@ test("failure diagnostics include only classes and numeric metadata, without eva
   const cause = Object.assign(new TypeError("private request"), { status: 503 });
   const error = new Error("private database URL", { cause });
   error.name = "private_token";
-  Object.defineProperty(error, "status", { get: () => { throw new Error("getter called"); } });
+  Object.defineProperty(error, "status", {
+    get: () => {
+      throw new Error("getter called");
+    },
+  });
   expect(Logger.failure(error)).toBe("error=Error cause=TypeError status=503");
   const { proxy, revoke } = Proxy.revocable(error, {});
   revoke();

@@ -69,7 +69,6 @@ function setup(guilds: Record<string, GuildGateway>) {
   return new DiscordAdapter(new TestGuilds(guilds));
 }
 
-
 const img = (animated: boolean) => ({ bytes: new Uint8Array([animated ? 1 : 0]), animated });
 
 describe("DiscordAdapter", () => {
@@ -129,9 +128,9 @@ describe("DiscordAdapter", () => {
   test("writes without Manage Expressions fail with MissingPermissionError", async () => {
     const g = fakeGuild({ canManage: false });
     const adapter = setup({ s: g.guild });
-    await expect(adapter.createEmoji("s", { name: "pog", image: img(false) })).rejects.toBeInstanceOf(
-      MissingPermissionError,
-    );
+    await expect(
+      adapter.createEmoji("s", { name: "pog", image: img(false) }),
+    ).rejects.toBeInstanceOf(MissingPermissionError);
     expect(g.calls).toEqual([]);
     expect(await adapter.hasManageExpressions("s")).toBe(false);
   });

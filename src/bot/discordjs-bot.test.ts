@@ -24,13 +24,27 @@ import { SlashCommandRegistry } from "./slash-command-registry.ts";
 class GatewayCommandInteraction extends ChatInputCommandInteraction {
   public constructor(client: Client<true>) {
     super(client, {
-      id: "100", application_id: "101", guild_id: "123", type: InteractionType.ApplicationCommand,
-      channel_id: "104", channel: { id: "104", type: ChannelType.GuildText },
-      token: "fixture", version: 1, locale: Locale.EnglishUS, app_permissions: "0",
-      entitlements: [], authorizing_integration_owners: {}, attachment_size_limit: 1024,
+      id: "100",
+      application_id: "101",
+      guild_id: "123",
+      type: InteractionType.ApplicationCommand,
+      channel_id: "104",
+      channel: { id: "104", type: ChannelType.GuildText },
+      token: "fixture",
+      version: 1,
+      locale: Locale.EnglishUS,
+      app_permissions: "0",
+      entitlements: [],
+      authorizing_integration_owners: {},
+      attachment_size_limit: 1024,
       member: {
         user: { id: "102", username: "admin", discriminator: "0", avatar: null, global_name: null },
-        permissions: "8", roles: [], flags: 0, deaf: false, mute: false, joined_at: "2020-01-01T00:00:00Z",
+        permissions: "8",
+        roles: [],
+        flags: 0,
+        deaf: false,
+        mute: false,
+        joined_at: "2020-01-01T00:00:00Z",
       },
       data: { id: "103", name: "sync", type: ApplicationCommandType.ChatInput },
     });
@@ -52,17 +66,27 @@ function gatewayFixture() {
 test("interaction failures log the SDK error class without logging the interaction token", async () => {
   const { bot, client, registry } = gatewayFixture();
   const token = "sensitive-test-interaction-token";
-  const error = new DiscordAPIError({ message: `Unknown interaction ${token}`, code: 10062 }, 10062, 404,
-    "POST", `https://discord.com/api/v10/interactions/123/${token}/callback`, { body: { token }, files: undefined });
+  const error = new DiscordAPIError(
+    { message: `Unknown interaction ${token}`, code: 10062 },
+    10062,
+    404,
+    "POST",
+    `https://discord.com/api/v10/interactions/123/${token}/callback`,
+    { body: { token }, files: undefined },
+  );
   spyOn(registry, "handle").mockRejectedValueOnce(error);
   const logged = spyOn(console, "error").mockImplementation(() => {});
   try {
     await bot.start("unused");
     client.emit("interactionCreate", new GatewayCommandInteraction(client));
     await Bun.sleep(0);
-    expect(logged.mock.calls).toEqual([[expect.stringMatching(
-      / ERROR interaction_failed operation=handle_interaction server=123 error=DiscordAPIError status=404 code=10062$/,
-    )]]);
+    expect(logged.mock.calls).toEqual([
+      [
+        expect.stringMatching(
+          / ERROR interaction_failed operation=handle_interaction server=123 error=DiscordAPIError status=404 code=10062$/,
+        ),
+      ],
+    ]);
     expect(logged.mock.calls[0]?.[0]).not.toContain(token);
   } finally {
     logged.mockRestore();
@@ -78,7 +102,9 @@ test("startup failure identifies the failed operation", async () => {
     await bot.start("unused");
     client.emit("clientReady", client);
     await Bun.sleep(0);
-    expect(logged.mock.calls).toEqual([[expect.stringMatching(/ ERROR startup_failed operation=catch_up_servers error=Error$/)]]);
+    expect(logged.mock.calls).toEqual([
+      [expect.stringMatching(/ ERROR startup_failed operation=catch_up_servers error=Error$/)],
+    ]);
   } finally {
     logged.mockRestore();
     await bot.stop();
@@ -103,12 +129,18 @@ test("DiscordJsSlashRequest sends the queue confirmation as an ephemeral deferre
   const result = { title: "✅ Sync complete", description: "**1** emoji change." };
   await request.editOriginal(result);
   expect(interaction.editReply).toHaveBeenLastCalledWith({
-    content: "", embeds: [result], components: [], allowedMentions: { parse: [] },
+    content: "",
+    embeds: [result],
+    components: [],
+    allowedMentions: { parse: [] },
   });
   interaction.appPermissions = new PermissionsBitField();
   await request.editOriginal(result);
   expect(interaction.editReply).toHaveBeenLastCalledWith({
-    content: "**✅ Sync complete**\n\n**1** emoji change.", embeds: [], components: [], allowedMentions: { parse: [] },
+    content: "**✅ Sync complete**\n\n**1** emoji change.",
+    embeds: [],
+    components: [],
+    allowedMentions: { parse: [] },
   });
   expect(interaction.followUp).not.toHaveBeenCalled();
 });
@@ -130,15 +162,23 @@ test("/emote search defers privately and renders the matched catalog emote with 
     memberPermissions: new PermissionsBitField(PermissionFlagsBits.Administrator),
     appPermissions: new PermissionsBitField(PermissionFlagsBits.EmbedLinks),
     deferred: false,
-    deferReply: mock(async () => { interaction.deferred = true; }),
+    deferReply: mock(async () => {
+      interaction.deferred = true;
+    }),
     editReply: mock(async (_options: InteractionEditReplyOptions) => {}),
   };
-  await registry.handle(new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction));
+  await registry.handle(
+    new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction),
+  );
   expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
   const reply = interaction.editReply.mock.calls[0]![0];
-  expect(reply.embeds).toMatchObject([{ url: "https://7tv.app/emotes/e1", image: { url: "attachment://preview.png" }, fields: [
-    { value: "Kappa" }, { value: "[Open on 7TV](https://7tv.app/emotes/e1)" },
-  ] }]);
+  expect(reply.embeds).toMatchObject([
+    {
+      url: "https://7tv.app/emotes/e1",
+      image: { url: "attachment://preview.png" },
+      fields: [{ value: "Kappa" }, { value: "[Open on 7TV](https://7tv.app/emotes/e1)" }],
+    },
+  ]);
   expect(reply.components).toHaveLength(1);
   expect(discord.emojis("server")).toEqual([]);
 });
@@ -157,8 +197,12 @@ test("DiscordBot sends log embeds to the configured channel without mentions", a
 class LogChannelStatusFixture {
   private readonly serverId = "server-1";
   private readonly store = new FakeStore();
-  private readonly botMember = { permissions: new PermissionsBitField(PermissionFlagsBits.EmbedLinks) };
-  private readonly permissionsFor = mock((): PermissionsBitField | null => new PermissionsBitField());
+  private readonly botMember = {
+    permissions: new PermissionsBitField(PermissionFlagsBits.EmbedLinks),
+  };
+  private readonly permissionsFor = mock(
+    (): PermissionsBitField | null => new PermissionsBitField(),
+  );
   private readonly send = mock(async () => {});
   private readonly fetchChannel = mock(async () => ({
     isSendable: () => true,
@@ -174,7 +218,9 @@ class LogChannelStatusFixture {
     const discord = new FakeDiscord();
     discord.addServer(this.serverId);
     const core = new SyncCore(new FakeSevenTv(), discord, this.store);
-    const logChannel = DiscordBot.logChannel({ channels: { fetch: this.fetchChannel } } as unknown as Client);
+    const logChannel = DiscordBot.logChannel({
+      channels: { fetch: this.fetchChannel },
+    } as unknown as Client);
     const feedback = new FeedbackRouter(core, logChannel);
     this.events = new GatewayEvents(core, feedback, new FakeServers());
     this.registry = new SlashCommandRegistry(core, feedback, logChannel);
@@ -186,7 +232,10 @@ class LogChannelStatusFixture {
     await this.store.save(this.serverId, state);
   }
 
-  public async run(commandName: string, hasEmbedLinks = true): Promise<InteractionEditReplyOptions> {
+  public async run(
+    commandName: string,
+    hasEmbedLinks = true,
+  ): Promise<InteractionEditReplyOptions> {
     const interaction = {
       commandName,
       createdTimestamp: Date.now(),
@@ -195,10 +244,14 @@ class LogChannelStatusFixture {
       guildId: this.serverId,
       memberPermissions: new PermissionsBitField(PermissionFlagsBits.Administrator),
       options: { getSubcommand: () => null },
-      deferReply: mock(async () => { interaction.deferred = true; }),
+      deferReply: mock(async () => {
+        interaction.deferred = true;
+      }),
       editReply: mock(async (_options: InteractionEditReplyOptions) => {}),
     };
-    await this.registry.handle(new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction));
+    await this.registry.handle(
+      new DiscordJsSlashRequest(interaction as unknown as ChatInputCommandInteraction),
+    );
     expect(interaction.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
     expect(interaction.editReply).toHaveBeenCalledTimes(1);
     return interaction.editReply.mock.calls[0]![0];
@@ -254,7 +307,9 @@ test("private /status warns when the log channel denies Embed Links and clears w
   const missing = await fixture.status();
   expect(missing.title).toBe("⚠️ Action needed");
   expect(missing.description).toContain("Missing **Embed Links** in <#chan-1>.");
-  expect(missing.description).toContain("Grant it to the bot in that channel to restore sync feedback.");
+  expect(missing.description).toContain(
+    "Grant it to the bot in that channel to restore sync feedback.",
+  );
   fixture.expectChannelLookup("chan-1");
   fixture.expectEffectivePermissionChecks(1);
   fixture.expectNoPublicPost();
@@ -307,7 +362,14 @@ test("without Embed Links in the invoking channel, status and queued sync detail
   const status = await fixture.run("status", false);
   expect(status.embeds).toBeUndefined();
   expect(status.content).toStartWith("**✅ No action needed**");
-  for (const detail of ["Static Slots", "Animated Slots", "Log channel", "Not set", "Write queue", "Idle"]) {
+  for (const detail of [
+    "Static Slots",
+    "Animated Slots",
+    "Log channel",
+    "Not set",
+    "Write queue",
+    "Idle",
+  ]) {
     expect(status.content).toContain(detail);
   }
   const sync = await fixture.run("sync", false);

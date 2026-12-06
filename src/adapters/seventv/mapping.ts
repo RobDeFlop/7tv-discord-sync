@@ -51,48 +51,87 @@ export class SevenTvMapper {
     if (host == null) return true;
     if (!this.isRecord(host) || typeof host.url !== "string") return false;
     const { files } = host;
-    if (files != null && (!Array.isArray(files) || !files.every((file: unknown) => this.isFile(file)))) return false;
+    if (
+      files != null &&
+      (!Array.isArray(files) || !files.every((file: unknown) => this.isFile(file)))
+    )
+      return false;
     // 7TV emits an empty URL when an emote has no image outputs.
     if (host.url === "" && (files == null || files.length === 0)) return true;
     return /^\/\/cdn\.7tv\.app\/emote\/[a-zA-Z0-9_-]+$/.test(host.url);
   }
 
   public static isSet(value: unknown): value is ApiSet {
-    if (!this.isRecord(value) || !this.isId(value.id) || typeof value.name !== "string") return false;
+    if (!this.isRecord(value) || !this.isId(value.id) || typeof value.name !== "string")
+      return false;
     const count = value.emote_count;
     if (count !== undefined && !this.isNonNegativeInteger(count)) return false;
     // v3 omits emotes for a genuinely empty set. Don't mirror a truncated, non-empty set as empty.
     if (value.emotes == null) return count === undefined || count === 0;
-    return Array.isArray(value.emotes) && (count === undefined || count === value.emotes.length) &&
-      value.emotes.every((entry: unknown) =>
-        this.isRecord(entry) && this.isId(entry.id) && typeof entry.name === "string" &&
-        (entry.data == null || this.isEmote(entry.data)));
+    return (
+      Array.isArray(value.emotes) &&
+      (count === undefined || count === value.emotes.length) &&
+      value.emotes.every(
+        (entry: unknown) =>
+          this.isRecord(entry) &&
+          this.isId(entry.id) &&
+          typeof entry.name === "string" &&
+          (entry.data == null || this.isEmote(entry.data)),
+      )
+    );
   }
 
   public static isUser(value: unknown): value is ApiUser {
-    return this.isRecord(value) && this.isId(value.id) && typeof value.username === "string" &&
-      (value.connections == null || (Array.isArray(value.connections) && value.connections.every((entry: unknown) =>
-        this.isRecord(entry) && typeof entry.platform === "string" && (entry.emote_set_id == null || this.isId(entry.emote_set_id)))));
+    return (
+      this.isRecord(value) &&
+      this.isId(value.id) &&
+      typeof value.username === "string" &&
+      (value.connections == null ||
+        (Array.isArray(value.connections) &&
+          value.connections.every(
+            (entry: unknown) =>
+              this.isRecord(entry) &&
+              typeof entry.platform === "string" &&
+              (entry.emote_set_id == null || this.isId(entry.emote_set_id)),
+          )))
+    );
   }
 
   public static searchPage(value: unknown): ApiSearchPage | null {
-    if (!this.isRecord(value) || (value.errors !== undefined &&
-      (!Array.isArray(value.errors) || value.errors.length > 0))) return null;
+    if (
+      !this.isRecord(value) ||
+      (value.errors !== undefined && (!Array.isArray(value.errors) || value.errors.length > 0))
+    )
+      return null;
     if (!this.isRecord(value.data) || !this.isRecord(value.data.emotes)) return null;
     const { count, items } = value.data.emotes;
-    if (!this.isNonNegativeInteger(count) || !Array.isArray(items) ||
-      !items.every((item: unknown) => this.isEmoteSummary(item))) return null;
+    if (
+      !this.isNonNegativeInteger(count) ||
+      !Array.isArray(items) ||
+      !items.every((item: unknown) => this.isEmoteSummary(item))
+    )
+      return null;
     return { count, items };
   }
 
   private static isEmoteSummary(value: unknown): value is ApiEmoteSummary {
-    return this.isRecord(value) && this.isId(value.id) && typeof value.name === "string" &&
-      (value.animated == null || typeof value.animated === "boolean");
+    return (
+      this.isRecord(value) &&
+      this.isId(value.id) &&
+      typeof value.name === "string" &&
+      (value.animated == null || typeof value.animated === "boolean")
+    );
   }
 
   private static isFile(file: unknown): file is ApiFile {
-    return this.isRecord(file) && typeof file.name === "string" && /^\w+[.][a-zA-Z0-9]+$/.test(file.name) &&
-      this.isNonNegativeInteger(file.height) && this.isNonNegativeInteger(file.size) && typeof file.format === "string";
+    return (
+      this.isRecord(file) &&
+      typeof file.name === "string" &&
+      /^\w+[.][a-zA-Z0-9]+$/.test(file.name) &&
+      this.isNonNegativeInteger(file.height) &&
+      this.isNonNegativeInteger(file.size) &&
+      typeof file.format === "string"
+    );
   }
 
   private static isRecord(value: unknown): value is Record<string, unknown> {

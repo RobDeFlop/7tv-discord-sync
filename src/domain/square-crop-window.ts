@@ -21,15 +21,23 @@ export class SquareCropWindow {
     public readonly maxOffset: number,
     offset: number,
   ) {
-    if (!Number.isInteger(maxOffset) || maxOffset <= 0) throw new Error(`Crop travel must be a positive integer, got ${maxOffset}`);
-    this.offset = Math.max(0, Math.min(maxOffset, Math.floor(Number.isFinite(offset) ? offset : maxOffset / 2)));
+    if (!Number.isInteger(maxOffset) || maxOffset <= 0)
+      throw new Error(`Crop travel must be a positive integer, got ${maxOffset}`);
+    this.offset = Math.max(
+      0,
+      Math.min(maxOffset, Math.floor(Number.isFinite(offset) ? offset : maxOffset / 2)),
+    );
   }
 
   /**
    * The window over visible artwork of this size, or undefined when it is square and nothing can be cropped.
    * A saved offset is clamped to the current artwork; any other framing centers the window.
    */
-  public static over(width: number, height: number, framing: EmoteFraming): SquareCropWindow | undefined {
+  public static over(
+    width: number,
+    height: number,
+    framing: EmoteFraming,
+  ): SquareCropWindow | undefined {
     const maxOffset = Math.abs(width - height);
     if (maxOffset === 0) return undefined;
     const offset = typeof framing === "object" ? framing.offset : Number.NaN;
@@ -43,7 +51,8 @@ export class SquareCropWindow {
 
   /** The directions the window can still move, in the order the controls are shown. */
   public get nudges(): readonly CropNudge[] {
-    const [before, after]: readonly [CropNudge, CropNudge] = this.axis === "horizontal" ? ["left", "right"] : ["up", "down"];
+    const [before, after]: readonly [CropNudge, CropNudge] =
+      this.axis === "horizontal" ? ["left", "right"] : ["up", "down"];
     const available: CropNudge[] = [];
     if (this.offset > 0) available.push(before);
     if (this.offset < this.maxOffset) available.push(after);

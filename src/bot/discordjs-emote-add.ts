@@ -19,21 +19,39 @@ import {
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { EmbedStyle } from "./embed-style.ts";
 import type { ServerId } from "../domain/index.ts";
-import { EmoteAddInteraction, type EmoteAddAction, type EmoteAddButtonKind } from "./emote-add-interaction.ts";
+import {
+  EmoteAddInteraction,
+  type EmoteAddAction,
+  type EmoteAddButtonKind,
+} from "./emote-add-interaction.ts";
 import type { EmoteAddPreview, EmoteNudge, SlashReply } from "./slash-request.ts";
 
-type ReplyOptions = Pick<InteractionReplyOptions, "content" | "allowedMentions" | "embeds" | "files" | "components">;
+type ReplyOptions = Pick<
+  InteractionReplyOptions,
+  "content" | "allowedMentions" | "embeds" | "files" | "components"
+>;
 
 export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   private static readonly PREFIX = "emote-add";
   private static readonly NAME_INPUT = "name";
   /** Button IDs come back from Discord as plain strings. A Record makes the compiler reject a missing or unknown kind. */
   private static readonly BUTTON_KINDS: Record<EmoteAddButtonKind, true> = {
-    replace: true, add: true, name: true, cancel: true, "square-crop": true, "full-frame": true,
-    "nudge-left": true, "nudge-right": true, "nudge-up": true, "nudge-down": true,
+    replace: true,
+    add: true,
+    name: true,
+    cancel: true,
+    "square-crop": true,
+    "full-frame": true,
+    "nudge-left": true,
+    "nudge-right": true,
+    "nudge-up": true,
+    "nudge-down": true,
   };
   private static readonly NUDGE_LABELS: Record<EmoteNudge, string> = {
-    "nudge-left": "Nudge left", "nudge-right": "Nudge right", "nudge-up": "Nudge up", "nudge-down": "Nudge down",
+    "nudge-left": "Nudge left",
+    "nudge-right": "Nudge right",
+    "nudge-up": "Nudge up",
+    "nudge-down": "Nudge down",
   };
 
   private constructor(
@@ -62,8 +80,10 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   /** Discord message options for a slash reply; a new reply kind must be rendered here to compile. */
   public static render(reply: SlashReply, hasEmbedLinks: boolean): ReplyOptions {
     switch (reply.kind) {
-      case "emote-add-preview": return DiscordJsEmoteAddInteraction.previewReply(reply.preview, hasEmbedLinks);
-      case "embed": return new DetailedSlashReply(reply.embed).render(hasEmbedLinks);
+      case "emote-add-preview":
+        return DiscordJsEmoteAddInteraction.previewReply(reply.preview, hasEmbedLinks);
+      case "embed":
+        return new DetailedSlashReply(reply.embed).render(hasEmbedLinks);
       default: {
         const unreachable: never = reply;
         throw new Error(`Unhandled slash reply: ${JSON.stringify(unreachable)}`);
@@ -74,7 +94,9 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   public static previewReply(preview: EmoteAddPreview, hasEmbedLinks: boolean): ReplyOptions {
     const filename = preview.image.animated ? "preview.gif" : "preview.png";
     const blocked = preview.kind === "blocked";
-    const fields: APIEmbedField[] = [{ name: "Original 7TV name", value: escapeMarkdown(preview.originalName), inline: true }];
+    const fields: APIEmbedField[] = [
+      { name: "Original 7TV name", value: escapeMarkdown(preview.originalName), inline: true },
+    ];
     if (preview.kind === "ready" && preview.defaultName !== preview.originalName) {
       fields.push({ name: "Add as", value: escapeMarkdown(preview.defaultName), inline: true });
     }
@@ -83,7 +105,11 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     const embed = EmbedStyle.card({
       tone: blocked ? "error" : "info",
       icon: blocked ? undefined : "➕",
-      title: blocked ? "Cannot import this emote" : preview.replacementLabel ? "Confirm emoji replacement" : "Confirm emote add",
+      title: blocked
+        ? "Cannot import this emote"
+        : preview.replacementLabel
+          ? "Confirm emoji replacement"
+          : "Confirm emote add",
       url: preview.emoteUrl,
       description: preview.kind === "blocked" ? preview.importError : preview.slotNotice,
       fields,
@@ -91,27 +117,56 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     });
     const reply = {
       ...new DetailedSlashReply(embed).render(hasEmbedLinks),
-      ...(hasEmbedLinks || preview.framingToggle ? { files: [{ attachment: Buffer.from(preview.image.bytes), name: filename }] } : {}),
+      ...(hasEmbedLinks || preview.framingToggle
+        ? { files: [{ attachment: Buffer.from(preview.image.bytes), name: filename }] }
+        : {}),
     };
     const { id } = preview;
     if (!id) return reply;
     const buttons = new ActionRowBuilder<ButtonBuilder>();
-    if (preview.kind === "ready" && preview.replacementLabel) buttons.addComponents(new ButtonBuilder()
-      .setCustomId(this.customId(id, "replace")).setLabel(preview.replacementLabel).setStyle(ButtonStyle.Danger));
-    else if (preview.kind === "ready") buttons.addComponents(
-      new ButtonBuilder().setCustomId(this.customId(id, "add")).setLabel("Add").setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(this.customId(id, "name")).setLabel("Choose name").setStyle(ButtonStyle.Secondary),
+    if (preview.kind === "ready" && preview.replacementLabel)
+      buttons.addComponents(
+        new ButtonBuilder()
+          .setCustomId(this.customId(id, "replace"))
+          .setLabel(preview.replacementLabel)
+          .setStyle(ButtonStyle.Danger),
+      );
+    else if (preview.kind === "ready")
+      buttons.addComponents(
+        new ButtonBuilder()
+          .setCustomId(this.customId(id, "add"))
+          .setLabel("Add")
+          .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId(this.customId(id, "name"))
+          .setLabel("Choose name")
+          .setStyle(ButtonStyle.Secondary),
+      );
+    if (preview.framingToggle)
+      buttons.addComponents(
+        new ButtonBuilder()
+          .setCustomId(this.customId(id, preview.framingToggle))
+          .setLabel(preview.framingToggle === "square-crop" ? "Crop to square" : "Keep full frame")
+          .setStyle(ButtonStyle.Secondary),
+      );
+    buttons.addComponents(
+      new ButtonBuilder()
+        .setCustomId(this.customId(id, "cancel"))
+        .setLabel("Cancel")
+        .setStyle(ButtonStyle.Secondary),
     );
-    if (preview.framingToggle) buttons.addComponents(new ButtonBuilder()
-      .setCustomId(this.customId(id, preview.framingToggle))
-      .setLabel(preview.framingToggle === "square-crop" ? "Crop to square" : "Keep full frame")
-      .setStyle(ButtonStyle.Secondary));
-    buttons.addComponents(new ButtonBuilder().setCustomId(this.customId(id, "cancel")).setLabel("Cancel").setStyle(ButtonStyle.Secondary));
     const components = [buttons];
-    if (preview.nudges?.length) components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(preview.nudges.map((kind) => new ButtonBuilder()
-      .setCustomId(this.customId(id, kind))
-      .setLabel(this.NUDGE_LABELS[kind])
-      .setStyle(ButtonStyle.Secondary))));
+    if (preview.nudges?.length)
+      components.push(
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          preview.nudges.map((kind) =>
+            new ButtonBuilder()
+              .setCustomId(this.customId(id, kind))
+              .setLabel(this.NUDGE_LABELS[kind])
+              .setStyle(ButtonStyle.Secondary),
+          ),
+        ),
+      );
     return { ...reply, components };
   }
 
@@ -128,7 +183,8 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   }
 
   public async showNameForm(originalName: string): Promise<void> {
-    if (!this.interaction.isButton()) throw new Error("A naming form must be opened from a button.");
+    if (!this.interaction.isButton())
+      throw new Error("A naming form must be opened from a button.");
     const name = new TextInputBuilder()
       .setCustomId(DiscordJsEmoteAddInteraction.NAME_INPUT)
       .setStyle(TextInputStyle.Short)
@@ -142,14 +198,21 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   }
 
   public async showPreviewUpdating(): Promise<void> {
-    if (!this.interaction.isButton()) throw new Error("An emote preview must be updated from a button.");
+    if (!this.interaction.isButton())
+      throw new Error("An emote preview must be updated from a button.");
     await this.interaction.update({ content: "Updating crop preview…", components: [] });
   }
 
   public async updatePreview(reply: SlashReply): Promise<void> {
     const hasEmbedLinks = this.interaction.appPermissions.has(PermissionFlagsBits.EmbedLinks);
     const options = DiscordJsEmoteAddInteraction.render(reply, hasEmbedLinks);
-    await this.interaction.editReply({ content: "", embeds: [], attachments: [], components: [], ...options });
+    await this.interaction.editReply({
+      content: "",
+      embeds: [],
+      attachments: [],
+      components: [],
+      ...options,
+    });
   }
 
   public async defer(): Promise<void> {
@@ -157,7 +220,9 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   }
 
   public async reply(embed: APIEmbed): Promise<void> {
-    const options = new DetailedSlashReply(embed).render(this.interaction.appPermissions.has(PermissionFlagsBits.EmbedLinks));
+    const options = new DetailedSlashReply(embed).render(
+      this.interaction.appPermissions.has(PermissionFlagsBits.EmbedLinks),
+    );
     if (this.interaction.deferred) await this.interaction.editReply(options);
     else await this.interaction.reply({ ...options, flags: MessageFlags.Ephemeral });
   }

@@ -36,7 +36,12 @@ export class FeedbackRouter {
   /** One command's result; the most severe message sets the colour and title. */
   public static card(feedback: ReadonlyArray<FeedbackMessage>): APIEmbed {
     const tone = EmbedStyle.tone(feedback);
-    const title = tone === "error" ? "Couldn't complete that" : tone === "warning" ? "Done, with warnings" : "Done";
+    const title =
+      tone === "error"
+        ? "Couldn't complete that"
+        : tone === "warning"
+          ? "Done, with warnings"
+          : "Done";
     return FeedbackRouter.compose({ tone, title }, [], feedback);
   }
 
@@ -46,7 +51,11 @@ export class FeedbackRouter {
   }
 
   /** Deliver every shared update to the log channel at most once if one or more replies need fallback. */
-  public deliverUpdate(server: ServerId, update: SyncUpdate, privateFallback = false): Promise<void> {
+  public deliverUpdate(
+    server: ServerId,
+    update: SyncUpdate,
+    privateFallback = false,
+  ): Promise<void> {
     if (update.kind === "cancelled") return Promise.resolve();
     const { changes, feedback } = update.result;
     // A routine sync that changed nothing stays quiet; a reply that could not be edited is always answered.
@@ -62,7 +71,12 @@ export class FeedbackRouter {
   public privateReply(request: SlashRequest): SyncObserver {
     let recipient: SlashRequest | undefined = request;
     const deadline = request.createdAt + FeedbackRouter.REPLY_WINDOW_MS;
-    const timer = setTimeout(() => { recipient = undefined; }, Math.max(0, deadline - Date.now()));
+    const timer = setTimeout(
+      () => {
+        recipient = undefined;
+      },
+      Math.max(0, deadline - Date.now()),
+    );
     timer.unref();
     const release = (): void => {
       recipient = undefined;
@@ -74,7 +88,10 @@ export class FeedbackRouter {
           await recipient.editOriginal(FeedbackRouter.syncCard(update, true, setting));
           return;
         } catch (error) {
-          Logger.write(LogLevel.error, `sync_reply_edit_failed operation=edit_original server=${Logger.field(server)} ${Logger.failure(error)}`);
+          Logger.write(
+            LogLevel.error,
+            `sync_reply_edit_failed operation=edit_original server=${Logger.field(server)} ${Logger.failure(error)}`,
+          );
         } finally {
           if (update.kind !== "paused") release();
         }
@@ -103,7 +120,10 @@ export class FeedbackRouter {
       // Log posts are read later, so they carry when the sync happened; private replies already show it.
       await this.logChannel.send(channelId, [{ ...embed, timestamp: new Date().toISOString() }]);
     } catch (error) {
-      Logger.write(LogLevel.error, `feedback_delivery_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`);
+      Logger.write(
+        LogLevel.error,
+        `feedback_delivery_failed operation=${operation} server=${Logger.field(server)} ${Logger.failure(error)}`,
+      );
     }
   }
 
@@ -111,22 +131,41 @@ export class FeedbackRouter {
    * The outcome leads: title and colour, a one-line summary, then problems before routine notes.
    * `summarizeEmpty` says "up to date" for a sync someone asked for; a background report omits it.
    */
-  private static syncCard(update: SyncUpdate, summarizeEmpty: boolean, setting: readonly FeedbackMessage[] = []): APIEmbed {
+  private static syncCard(
+    update: SyncUpdate,
+    summarizeEmpty: boolean,
+    setting: readonly FeedbackMessage[] = [],
+  ): APIEmbed {
     const { changes } = update.result;
     const feedback = [...setting, ...update.result.feedback];
     const failed = feedback.some(({ level }) => level === "error");
-    const summarize = update.kind !== "cancelled" && (changes.length > 0 || (summarizeEmpty && !failed));
+    const summarize =
+      update.kind !== "cancelled" && (changes.length > 0 || (summarizeEmpty && !failed));
     const count = `**${changes.length}** emoji ${changes.length === 1 ? "change" : "changes"}`;
     const fields = FeedbackRouter.changeFields(changes);
-    if (update.kind === "cancelled") return FeedbackRouter.compose({ tone: "neutral", title: "Sync cancelled" }, fields, feedback);
+    if (update.kind === "cancelled")
+      return FeedbackRouter.compose({ tone: "neutral", title: "Sync cancelled" }, fields, feedback);
     if (failed) {
-      const heading: CardHeading = { tone: "error", title: changes.length ? "Sync stopped" : "Couldn't complete that" };
-      return FeedbackRouter.compose(heading, fields, feedback, summarize ? [`Stopped after ${count}.`] : []);
+      const heading: CardHeading = {
+        tone: "error",
+        title: changes.length ? "Sync stopped" : "Couldn't complete that",
+      };
+      return FeedbackRouter.compose(
+        heading,
+        fields,
+        feedback,
+        summarize ? [`Stopped after ${count}.`] : [],
+      );
     }
     if (update.kind === "paused") {
       const resume = `Resuming ${EmbedStyle.relativeTime(update.retryAt)}.`;
       const lead = summarize ? `${count} so far. ${resume}` : resume;
-      return FeedbackRouter.compose({ tone: "warning", icon: "⏸️", title: "Sync paused" }, fields, feedback, [lead]);
+      return FeedbackRouter.compose(
+        { tone: "warning", icon: "⏸️", title: "Sync paused" },
+        fields,
+        feedback,
+        [lead],
+      );
     }
     const tone = EmbedStyle.tone(feedback);
     const title = tone === "warning" ? "Sync finished with warnings" : "Sync complete";
@@ -153,11 +192,13 @@ export class FeedbackRouter {
       ["📌 Kept as Reserved Slots", reserved, ", "],
       ["✏️ Renamed", renamed, "\n"],
     ] as const;
-    return groups.filter(([, items]) => items.length > 0).map(([name, items, separator]) => ({
-      name: `${name} (${items.length})`,
-      value: EmbedStyle.lines(items, FeedbackRouter.MAX_CHANGE_LIST, separator),
-      inline: separator !== "\n",
-    }));
+    return groups
+      .filter(([, items]) => items.length > 0)
+      .map(([name, items, separator]) => ({
+        name: `${name} (${items.length})`,
+        value: EmbedStyle.lines(items, FeedbackRouter.MAX_CHANGE_LIST, separator),
+        inline: separator !== "\n",
+      }));
   }
 
   /** Each severity present gets an equal share of the description, so a long result cannot hide warnings or errors. */
@@ -167,13 +208,24 @@ export class FeedbackRouter {
     feedback: ReadonlyArray<FeedbackMessage>,
     lead: ReadonlyArray<string> = [],
   ): APIEmbed {
-    const levels = FeedbackRouter.SEVERITY_ORDER.filter((level) => feedback.some((message) => message.level === level));
+    const levels = FeedbackRouter.SEVERITY_ORDER.filter((level) =>
+      feedback.some((message) => message.level === level),
+    );
     // With one severity the title already carries its icon; repeat it per line only to tell mixed lines apart.
-    const groups = levels.map((level) => feedback.filter((message) => message.level === level)
-      .map((message) => levels.length > 1 ? EmbedStyle.line(message) : message.text));
+    const groups = levels.map((level) =>
+      feedback
+        .filter((message) => message.level === level)
+        .map((message) => (levels.length > 1 ? EmbedStyle.line(message) : message.text)),
+    );
     const intro = lead.join("\n");
-    const available = Math.min(EmbedStyle.MAX_DESCRIPTION, EmbedStyle.MAX_TOTAL - EmbedStyle.overhead(heading.title, fields))
-      - intro.length - 2 - groups.length;
+    const available =
+      Math.min(
+        EmbedStyle.MAX_DESCRIPTION,
+        EmbedStyle.MAX_TOTAL - EmbedStyle.overhead(heading.title, fields),
+      ) -
+      intro.length -
+      2 -
+      groups.length;
     const share = Math.floor(available / Math.max(1, groups.length));
     const body = groups.map((lines) => EmbedStyle.lines(lines, share)).join("\n");
     const description = [intro, body].filter(Boolean).join("\n\n");

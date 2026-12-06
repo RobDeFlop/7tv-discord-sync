@@ -16,7 +16,11 @@ export class SourceLinkSlashCommand extends BackgroundSyncCommand {
     this.requiredString(request, "link");
   }
 
-  protected override async schedule(server: ServerId, request: SlashRequest, observer: SyncObserver): Promise<void> {
+  protected override async schedule(
+    server: ServerId,
+    request: SlashRequest,
+    observer: SyncObserver,
+  ): Promise<void> {
     await this.core.linkSourceSet(server, this.requiredString(request, "link"), observer);
   }
 }

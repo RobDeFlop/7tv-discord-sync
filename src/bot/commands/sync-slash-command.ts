@@ -8,7 +8,11 @@ export class SyncSlashCommand extends BackgroundSyncCommand {
   public readonly path = "sync";
   public readonly description = "Queue a sync of this Server's emojis with 7TV";
 
-  protected override schedule(server: ServerId, _request: SlashRequest, observer: SyncObserver): Promise<unknown> {
+  protected override schedule(
+    server: ServerId,
+    _request: SlashRequest,
+    observer: SyncObserver,
+  ): Promise<unknown> {
     return this.core.reconcile(server, observer);
   }
 }

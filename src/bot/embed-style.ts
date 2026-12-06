@@ -31,9 +31,17 @@ export class EmbedStyle {
     neutral: 0x80848e,
   };
   private static readonly ICONS: Record<EmbedTone, string> = {
-    success: "✅", warning: "⚠️", error: "❌", info: "ℹ️", neutral: "",
+    success: "✅",
+    warning: "⚠️",
+    error: "❌",
+    info: "ℹ️",
+    neutral: "",
   };
-  private static readonly LEVEL_ICONS: Record<FeedbackMessage["level"], string> = { info: "", warning: "⚠️", error: "❌" };
+  private static readonly LEVEL_ICONS: Record<FeedbackMessage["level"], string> = {
+    info: "",
+    warning: "⚠️",
+    error: "❌",
+  };
 
   public static card({ tone, title, icon, description, fields, url, image }: EmbedCard): APIEmbed {
     const prefix = icon ?? EmbedStyle.ICONS[tone];
@@ -50,7 +58,10 @@ export class EmbedStyle {
 
   /** Characters a card spends outside its description, for fitting the description into Discord's total limit. */
   public static overhead(title: string, fields: ReadonlyArray<APIEmbedField>): number {
-    const fieldText = fields.reduce((total, { name, value }) => total + name.length + value.length, 0);
+    const fieldText = fields.reduce(
+      (total, { name, value }) => total + name.length + value.length,
+      0,
+    );
     // The margin covers the icon a card adds to its title.
     return title.length + 8 + fieldText + EmbedStyle.FOOTER.length;
   }
@@ -95,7 +106,8 @@ export class EmbedStyle {
   public static bar(used: number, total: number): string {
     const width = EmbedStyle.BAR_WIDTH;
     // Any use fills at least one segment, so a nearly empty quota never reads as unused.
-    const filled = used > 0 && total > 0 ? Math.min(width, Math.max(1, Math.round((used / total) * width))) : 0;
+    const filled =
+      used > 0 && total > 0 ? Math.min(width, Math.max(1, Math.round((used / total) * width))) : 0;
     return `${"▰".repeat(filled)}${"▱".repeat(width - filled)}`;
   }
 

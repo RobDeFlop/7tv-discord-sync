@@ -10,7 +10,9 @@ test("FakeLogChannel snapshots sent embeds and returns independent copies", asyn
   embed.title = "Changed input";
   embed.footer.text = "Changed input footer";
   embeds.pop();
-  const expected = [{ channelId: "log", embeds: [{ title: "Sync results", footer: { text: "Recorded" } }] }];
+  const expected = [
+    { channelId: "log", embeds: [{ title: "Sync results", footer: { text: "Recorded" } }] },
+  ];
   const sent = log.sent;
   expect(sent).toEqual(expected);
 

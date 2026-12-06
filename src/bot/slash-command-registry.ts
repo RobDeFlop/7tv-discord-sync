@@ -44,7 +44,8 @@ export class SlashCommandRegistry {
 
   public async handle(request: SlashRequest): Promise<void> {
     const command = this.commands.get(request.commandPath);
-    if (!command) return request.reply({ kind: "embed", embed: FeedbackRouter.refusal("Unknown command.") });
+    if (!command)
+      return request.reply({ kind: "embed", embed: FeedbackRouter.refusal("Unknown command.") });
     return command.handle(request);
   }
 
@@ -92,9 +93,20 @@ export class SlashCommandRegistry {
   private static option(o: SlashOption): APIApplicationCommandBasicOption {
     const base = { name: o.name, description: o.description, required: o.required ?? false };
     switch (o.type) {
-      case "string": return { ...base, type: ApplicationCommandOptionType.String, choices: o.choices?.map((c) => ({ name: c, value: c })) };
-      case "boolean": return { ...base, type: ApplicationCommandOptionType.Boolean };
-      case "channel": return { ...base, type: ApplicationCommandOptionType.Channel, channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement] };
+      case "string":
+        return {
+          ...base,
+          type: ApplicationCommandOptionType.String,
+          choices: o.choices?.map((c) => ({ name: c, value: c })),
+        };
+      case "boolean":
+        return { ...base, type: ApplicationCommandOptionType.Boolean };
+      case "channel":
+        return {
+          ...base,
+          type: ApplicationCommandOptionType.Channel,
+          channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement],
+        };
     }
   }
 }

@@ -55,7 +55,8 @@ export class DiscordJsSlashRequest extends SlashRequest {
   public async reply(reply: SlashReply): Promise<void> {
     const options = DiscordJsEmoteAddInteraction.render(reply, this.hasEmbedLinks);
     if (this.interaction.deferred && !this.replied) await this.interaction.editReply(options);
-    else if (this.replied || this.interaction.replied) await this.interaction.followUp({ ...options, flags: MessageFlags.Ephemeral });
+    else if (this.replied || this.interaction.replied)
+      await this.interaction.followUp({ ...options, flags: MessageFlags.Ephemeral });
     else await this.interaction.reply({ ...options, flags: MessageFlags.Ephemeral });
     this.replied = true;
   }
@@ -63,7 +64,10 @@ export class DiscordJsSlashRequest extends SlashRequest {
   /** Replaces whatever the acknowledgement showed, so neither a stale embed nor stale text survives the edit. */
   public async editOriginal(embed: APIEmbed): Promise<void> {
     await this.interaction.editReply({
-      content: "", embeds: [], components: [], ...new DetailedSlashReply(embed).render(this.hasEmbedLinks),
+      content: "",
+      embeds: [],
+      components: [],
+      ...new DetailedSlashReply(embed).render(this.hasEmbedLinks),
       allowedMentions: { parse: [] },
     });
   }
@@ -86,12 +90,21 @@ class DiscordJsLogChannel extends LogChannel {
         const botMember = await channel.guild.members.fetchMe();
         const permissions = channel.permissionsFor(botMember);
         if (permissions) return permissions.has(PermissionFlagsBits.EmbedLinks);
-        Logger.write(LogLevel.warn, `discord_permissions_unavailable ${fields} reason=permissions_unknown`);
+        Logger.write(
+          LogLevel.warn,
+          `discord_permissions_unavailable ${fields} reason=permissions_unknown`,
+        );
       } else {
-        Logger.write(LogLevel.warn, `discord_permissions_unavailable ${fields} reason=channel_unavailable`);
+        Logger.write(
+          LogLevel.warn,
+          `discord_permissions_unavailable ${fields} reason=channel_unavailable`,
+        );
       }
     } catch (error) {
-      Logger.write(LogLevel.warn, `discord_permissions_unavailable ${fields} ${Logger.failure(error)}`);
+      Logger.write(
+        LogLevel.warn,
+        `discord_permissions_unavailable ${fields} ${Logger.failure(error)}`,
+      );
     }
     return null;
   }
@@ -157,13 +170,17 @@ export class DiscordBot {
     c.on("interactionCreate", (interaction) => {
       void this.onInteraction(interaction).catch((error: unknown) => {
         const server = Logger.field(interaction.guildId ?? "none");
-        Logger.write(LogLevel.error, `interaction_failed operation=handle_interaction server=${server} ${Logger.failure(error)}`);
+        Logger.write(
+          LogLevel.error,
+          `interaction_failed operation=handle_interaction server=${server} ${Logger.failure(error)}`,
+        );
       });
     });
   }
 
   private async onInteraction(interaction: Interaction): Promise<void> {
-    if (interaction.isChatInputCommand()) return this.registry.handle(new DiscordJsSlashRequest(interaction));
+    if (interaction.isChatInputCommand())
+      return this.registry.handle(new DiscordJsSlashRequest(interaction));
     const request = DiscordJsEmoteAddInteraction.from(interaction);
     if (request) await this.registry.handleEmoteAddInteraction(request);
   }
@@ -174,9 +191,15 @@ export class DiscordBot {
       await this.client.application?.commands.set(this.registry.definitions());
       operation = "catch_up_servers";
       await this.events.catchUp();
-      Logger.write(LogLevel.info, `bot_ready operation=${operation} servers=${this.client.guilds.cache.size}`);
+      Logger.write(
+        LogLevel.info,
+        `bot_ready operation=${operation} servers=${this.client.guilds.cache.size}`,
+      );
     } catch (error) {
-      Logger.write(LogLevel.error, `startup_failed operation=${operation} ${Logger.failure(error)}`);
+      Logger.write(
+        LogLevel.error,
+        `startup_failed operation=${operation} ${Logger.failure(error)}`,
+      );
     }
   }
 }

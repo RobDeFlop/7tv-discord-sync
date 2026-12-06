@@ -51,7 +51,9 @@ export class DiscordJsGuild extends GuildGateway {
   public createEmoji(name: string, image: EmojiImage): Promise<DiscordEmoji> {
     // A data URI carries the real mime type; discord.js would label a raw Buffer image/jpg.
     return DiscordJsGuild.mapRateLimit(async () =>
-      DiscordJsGuild.toEmoji(await this.guild.emojis.create({ attachment: DiscordJsGuild.toDataUri(image), name })),
+      DiscordJsGuild.toEmoji(
+        await this.guild.emojis.create({ attachment: DiscordJsGuild.toDataUri(image), name }),
+      ),
     );
   }
 
@@ -68,7 +70,11 @@ export class DiscordJsGuild extends GuildGateway {
     return `data:${mime};base64,${Buffer.from(image.bytes).toString("base64")}`;
   }
 
-  private static toEmoji(e: { id: string; name: string | null; animated: boolean | null }): DiscordEmoji {
+  private static toEmoji(e: {
+    id: string;
+    name: string | null;
+    animated: boolean | null;
+  }): DiscordEmoji {
     return { id: e.id, name: e.name ?? "", animated: e.animated ?? false };
   }
 
@@ -76,8 +82,14 @@ export class DiscordJsGuild extends GuildGateway {
     try {
       return await call();
     } catch (error) {
-      if (error instanceof RestRateLimitError) throw new RateLimitError(DiscordJsGuild.retryDelay(error.timeToReset), { cause: error });
-      if (error !== null && typeof error === "object" && "status" in error && error.status === 429) {
+      if (error instanceof RestRateLimitError)
+        throw new RateLimitError(DiscordJsGuild.retryDelay(error.timeToReset), { cause: error });
+      if (
+        error !== null &&
+        typeof error === "object" &&
+        "status" in error &&
+        error.status === 429
+      ) {
         const seconds = "retryAfter" in error ? error.retryAfter : undefined;
         const ms = typeof seconds === "number" ? seconds * 1000 : undefined;
         throw new RateLimitError(DiscordJsGuild.retryDelay(ms), { cause: error });

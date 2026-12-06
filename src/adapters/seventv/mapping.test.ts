@@ -12,7 +12,10 @@ describe("SevenTvMapper.sourceUrl", () => {
   test("an animated emote with only AVIF has no usable source", () => {
     const emote = {
       ...SevenTvFixtures.animatedEmote,
-      host: { ...SevenTvFixtures.animatedEmote.host, files: SevenTvFixtures.animatedEmote.host.files.filter((f) => f.format === "AVIF") },
+      host: {
+        ...SevenTvFixtures.animatedEmote.host,
+        files: SevenTvFixtures.animatedEmote.host.files.filter((f) => f.format === "AVIF"),
+      },
     };
     expect(SevenTvMapper.sourceUrl(emote as ApiEmote)).toBeNull();
   });

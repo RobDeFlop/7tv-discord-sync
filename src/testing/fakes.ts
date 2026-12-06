@@ -79,7 +79,10 @@ export class FakeDiscord extends DiscordPort {
 
   /** Make the next creates fail with `errors`, one per attempt, then let creates work again. */
   public failNextCreates(id: ServerId, ...errors: Error[]): void {
-    this.transientCreateFailures.set(id, [...(this.transientCreateFailures.get(id) ?? []), ...errors]);
+    this.transientCreateFailures.set(id, [
+      ...(this.transientCreateFailures.get(id) ?? []),
+      ...errors,
+    ]);
   }
 
   private readonly deleteFailures = new Map<ServerId, Error[]>();
@@ -164,7 +167,10 @@ export class FakeDiscord extends DiscordPort {
     return this.emojiImageSnapshot(emoji.id);
   }
 
-  public async createEmoji(id: ServerId, emoji: { name: string; image: EmojiImage }): Promise<DiscordEmoji> {
+  public async createEmoji(
+    id: ServerId,
+    emoji: { name: string; image: EmojiImage },
+  ): Promise<DiscordEmoji> {
     const s = this.server(id);
     this.assertCanManage(id);
     const transient = this.transientCreateFailures.get(id)?.shift();
@@ -177,8 +183,10 @@ export class FakeDiscord extends DiscordPort {
     const limit = new ServerQuotas(s.boostLevel).limit();
     const used = s.emojis.filter((e) => e.animated === emoji.image.animated).length;
     if (used >= limit) throw new Error("Maximum number of emojis reached");
-    if (!/^[A-Za-z0-9_]{2,32}$/.test(emoji.name)) throw new Error(`Invalid emoji name: ${emoji.name}`);
-    if (emoji.image.bytes.byteLength > DiscordPort.EMOJI_MAX_BYTES) throw new Error("Emoji file too large");
+    if (!/^[A-Za-z0-9_]{2,32}$/.test(emoji.name))
+      throw new Error(`Invalid emoji name: ${emoji.name}`);
+    if (emoji.image.bytes.byteLength > DiscordPort.EMOJI_MAX_BYTES)
+      throw new Error("Emoji file too large");
     if (s.emojis.some((e) => e.name === emoji.name)) throw new Error(`Name taken: ${emoji.name}`);
     const created = this.seedEmoji(id, { name: emoji.name, animated: emoji.image.animated });
     this.seedEmojiImage(created.id, emoji.image);
@@ -282,7 +290,9 @@ export class FakeSevenTv extends SevenTvPort {
   }
 
   public async findEmoteByExactName(name: string): Promise<SevenTvEmote | null> {
-    const match = [...this.emotes.values()].find((emote) => this.matchesExactName(emote.name, name));
+    const match = [...this.emotes.values()].find((emote) =>
+      this.matchesExactName(emote.name, name),
+    );
     return match ? { ...match } : null;
   }
 
@@ -329,7 +339,10 @@ export class FakeSevenTv extends SevenTvPort {
     this.sharedImageBytes.set(id, bytes);
   }
 
-  public async downloadImage(id: SevenTvEmoteId, framing: EmoteFraming = "full-frame"): Promise<ImageResult> {
+  public async downloadImage(
+    id: SevenTvEmoteId,
+    framing: EmoteFraming = "full-frame",
+  ): Promise<ImageResult> {
     this.downloads.set(id, this.downloadCount(id) + 1);
     const emote = this.emotes.get(id);
     if (!emote || this.unavailableImages.has(id)) return { ok: false, reason: "unavailable" };
@@ -337,9 +350,17 @@ export class FakeSevenTv extends SevenTvPort {
     const artwork = this.artworkSizes.get(id);
     const cropWindow = artwork && SquareCropWindow.over(artwork.width, artwork.height, framing);
     if (size > DiscordPort.EMOJI_MAX_BYTES) {
-      return { ok: false, reason: "too-large", previewImage: { bytes: new Uint8Array(1024), animated: false }, cropWindow };
+      return {
+        ok: false,
+        reason: "too-large",
+        previewImage: { bytes: new Uint8Array(1024), animated: false },
+        cropWindow,
+      };
     }
-    const bytes = cropWindow && framing !== "full-frame" ? new TextEncoder().encode(String(cropWindow.offset)) : this.sharedImageBytes.get(id) ?? new Uint8Array(size);
+    const bytes =
+      cropWindow && framing !== "full-frame"
+        ? new TextEncoder().encode(String(cropWindow.offset))
+        : (this.sharedImageBytes.get(id) ?? new Uint8Array(size));
     return { ok: true, image: { bytes, animated: emote.animated }, cropWindow };
   }
 
@@ -379,7 +400,10 @@ export class FakeImagePipeline extends ImagePipeline {
     super();
   }
 
-  public override async prepare(bytes: Uint8Array, framing: EmoteFraming = "full-frame"): Promise<ImageResult> {
+  public override async prepare(
+    bytes: Uint8Array,
+    framing: EmoteFraming = "full-frame",
+  ): Promise<ImageResult> {
     this.processed.push({ bytes, framing });
     return this.failure ?? { ok: true, image: { bytes, animated: false } };
   }

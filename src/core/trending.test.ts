@@ -23,12 +23,14 @@ function setup() {
   /** Fill a quota with hand-made emojis until `free` slots remain. */
   const fillByHand = (animated: boolean, free: number) => {
     const have = discord.emojis(S).filter((e) => e.animated === animated).length;
-    for (let i = have; i < 50 - free; i++) discord.seedEmoji(S, { name: `hand${animated ? "a" : "s"}${i}`, animated });
+    for (let i = have; i < 50 - free; i++)
+      discord.seedEmoji(S, { name: `hand${animated ? "a" : "s"}${i}`, animated });
   };
   return { discord, sevenTv, core, emotes, names, fillByHand };
 }
 
-const errors = (r: { feedback: { level: string; text: string }[] }) => r.feedback.filter((f) => f.level === "error");
+const errors = (r: { feedback: { level: string; text: string }[] }) =>
+  r.feedback.filter((f) => f.level === "error");
 
 describe("Trending Fill", () => {
   test("turning it on fills free slots from the weekly trending list, in order", async () => {
@@ -119,8 +121,9 @@ describe("Trending Fill", () => {
     expect(names()).toEqual(["AA", "BB", "TT"]);
     const r = await core.apply(S, new SetTrendingCommand(false));
     expect(names()).toEqual(["AA"]);
-    expect(r.changes.filter((c) => c.type === "deleted" && c.reason === "trending-off")).toHaveLength(2);
+    expect(
+      r.changes.filter((c) => c.type === "deleted" && c.reason === "trending-off"),
+    ).toHaveLength(2);
     expect((await core.status(S)).trending.enabled).toBe(false);
   });
-
 });

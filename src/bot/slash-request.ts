@@ -13,10 +13,17 @@ interface EmoteAddPreviewBase {
 }
 
 /** What the admin sees: `ready` can be confirmed, `blocked` only shows why the image cannot be imported. */
-export type EmoteAddPreview = EmoteAddPreviewBase & (
-  | { kind: "ready"; id: string; defaultName: string; replacementLabel?: string; slotNotice?: string }
-  | { kind: "blocked"; importError: string; id?: string }
-);
+export type EmoteAddPreview = EmoteAddPreviewBase &
+  (
+    | {
+        kind: "ready";
+        id: string;
+        defaultName: string;
+        replacementLabel?: string;
+        slotNotice?: string;
+      }
+    | { kind: "blocked"; importError: string; id?: string }
+  );
 
 /** What a slash command answers with; renderers switch on `kind`. */
 export type SlashReply =

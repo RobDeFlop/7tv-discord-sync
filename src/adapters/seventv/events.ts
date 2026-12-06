@@ -20,7 +20,8 @@ export class WebSocketEventSocket extends EventSocket {
     this.socket.onmessage = (ev) => this.onmessage?.({ data: ev.data });
     this.socket.onclose = (ev) => this.onclose?.({ code: ev.code });
     this.socket.onerror = (ev) => {
-      const error: unknown = typeof ErrorEvent !== "undefined" && ev instanceof ErrorEvent ? ev.error : undefined;
+      const error: unknown =
+        typeof ErrorEvent !== "undefined" && ev instanceof ErrorEvent ? ev.error : undefined;
       this.onerror?.(error ?? ev);
     };
   }
@@ -115,7 +116,8 @@ export class EventApiClient {
     socket.onmessage = (ev) => this.onMessage(socket, ev.data);
     socket.onclose = (ev) => this.onClose(socket, ev.code);
     socket.onerror = (error) => {
-      if (socket === this.socket) this.logFailure("seventv_socket_failed", "receive", Logger.failure(error));
+      if (socket === this.socket)
+        this.logFailure("seventv_socket_failed", "receive", Logger.failure(error));
     };
   }
 
@@ -132,15 +134,28 @@ export class EventApiClient {
       this.logFailure("seventv_event_invalid", "decode", Logger.failure(error));
       return;
     }
-    if (!EventApiClient.isRecord(msg) || typeof msg.op !== "number" || !Number.isSafeInteger(msg.op)) {
+    if (
+      !EventApiClient.isRecord(msg) ||
+      typeof msg.op !== "number" ||
+      !Number.isSafeInteger(msg.op)
+    ) {
       this.logFailure("seventv_event_invalid", "validate_envelope", "reason=invalid_opcode");
       return;
     }
     switch (msg.op) {
       case 1: {
         const interval = EventApiClient.isRecord(msg.d) ? msg.d.heartbeat_interval : undefined;
-        if (typeof interval !== "number" || !Number.isSafeInteger(interval) || interval <= 0 || interval * 3 > 2_147_483_647) {
-          this.logFailure("seventv_event_invalid", "validate_hello", "reason=invalid_heartbeat_interval");
+        if (
+          typeof interval !== "number" ||
+          !Number.isSafeInteger(interval) ||
+          interval <= 0 ||
+          interval * 3 > 2_147_483_647
+        ) {
+          this.logFailure(
+            "seventv_event_invalid",
+            "validate_hello",
+            "reason=invalid_heartbeat_interval",
+          );
           return;
         }
         this.open = true;
@@ -159,9 +174,13 @@ export class EventApiClient {
       case 4: // Reconnect
         this.close(socket, 4000);
         break;
-      case 6: { // EventAPI error packet; never log its text/body.
+      case 6: {
+        // EventAPI error packet; never log its text/body.
         const code = EventApiClient.isRecord(msg.d) ? msg.d.code : undefined;
-        const details = typeof code === "number" && Number.isSafeInteger(code) ? `code=${code}` : "reason=remote_error";
+        const details =
+          typeof code === "number" && Number.isSafeInteger(code)
+            ? `code=${code}`
+            : "reason=remote_error";
         this.logFailure("seventv_socket_failed", "server_error", details);
         break;
       }
@@ -175,7 +194,11 @@ export class EventApiClient {
     }
     const { type, body } = data;
     if (type !== "emote_set.update" && type !== "user.update") return;
-    if (!EventApiClient.isRecord(body) || typeof body.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(body.id)) {
+    if (
+      !EventApiClient.isRecord(body) ||
+      typeof body.id !== "string" ||
+      !/^[a-zA-Z0-9_-]+$/.test(body.id)
+    ) {
       this.logFailure("seventv_event_invalid", "validate_dispatch", "reason=invalid_body");
       return;
     }
@@ -235,7 +258,11 @@ export class EventApiClient {
     this.heartbeatTimer = null;
     if (!this.running) return;
     if (code !== 1000 && code !== 4000) {
-      this.logFailure("seventv_socket_failed", "closed", Number.isSafeInteger(code) ? `code=${code}` : "reason=unknown_code");
+      this.logFailure(
+        "seventv_socket_failed",
+        "closed",
+        Number.isSafeInteger(code) ? `code=${code}` : "reason=unknown_code",
+      );
     }
     if (code === undefined || !FATAL_CLOSE.has(code)) this.scheduleReconnect(code);
   }

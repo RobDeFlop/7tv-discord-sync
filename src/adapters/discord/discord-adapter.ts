@@ -1,8 +1,12 @@
-import { MissingPermissionError, type DiscordEmoji, type EmojiImage, type ServerId } from "../../domain/index.ts";
+import {
+  MissingPermissionError,
+  type DiscordEmoji,
+  type EmojiImage,
+  type ServerId,
+} from "../../domain/index.ts";
 import { DiscordPort } from "../../ports/index.ts";
 import type { GuildGateway, GuildProvider } from "./guild-gateway.ts";
 import { RateLimitError, WriteQueue, type QueueProgress } from "./write-queue.ts";
-
 
 export class DiscordAdapter extends DiscordPort {
   public constructor(
@@ -29,11 +33,17 @@ export class DiscordAdapter extends DiscordPort {
     return (await this.guilds.getGuild(server)).listEmojis();
   }
 
-  public async downloadEmojiImage(server: ServerId, emoji: DiscordEmoji): Promise<EmojiImage | null> {
+  public async downloadEmojiImage(
+    server: ServerId,
+    emoji: DiscordEmoji,
+  ): Promise<EmojiImage | null> {
     return (await this.guilds.getGuild(server)).downloadEmojiImage(emoji);
   }
 
-  public createEmoji(server: ServerId, emoji: { name: string; image: EmojiImage }): Promise<DiscordEmoji> {
+  public createEmoji(
+    server: ServerId,
+    emoji: { name: string; image: EmojiImage },
+  ): Promise<DiscordEmoji> {
     return this.write(server, (g) => g.createEmoji(emoji.name, emoji.image));
   }
 

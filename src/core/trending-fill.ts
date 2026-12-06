@@ -12,7 +12,10 @@ export class TrendingFill {
   /** How many trending emotes to ask 7TV for; enough to cover both quotas at the highest boost level. */
   private static readonly CANDIDATES = 150;
 
-  public constructor(private readonly sevenTv: SevenTvPort, private readonly allocator: SlotAcquisition) {}
+  public constructor(
+    private readonly sevenTv: SevenTvPort,
+    private readonly allocator: SlotAcquisition,
+  ) {}
 
   public async run(synced: SyncedServer, report: SyncReport): Promise<void> {
     if (!synced.state.trending.enabled) {

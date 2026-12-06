@@ -18,7 +18,11 @@ function setup(routes: Record<string, unknown | Uint8Array | number>) {
   }) as typeof fetch;
   const pipeline = new FakeImagePipeline();
   const processed = pipeline.processed;
-  const adapter = new SevenTvAdapter(pipeline, { fetch: fetchFn, enableEvents: false, pollIntervalMs: 0 });
+  const adapter = new SevenTvAdapter(pipeline, {
+    fetch: fetchFn,
+    enableEvents: false,
+    pollIntervalMs: 0,
+  });
   return { adapter, calls, processed };
 }
 
@@ -37,9 +41,15 @@ describe("link resolution", () => {
   test("unparseable, wrong-kind and unknown links are InvalidLinkError", async () => {
     const { adapter } = setup({});
     await expect(adapter.resolveEmoteLink("nonsense")).rejects.toBeInstanceOf(InvalidLinkError);
-    await expect(adapter.resolveEmoteLink(`https://7tv.app/users/${fx.USER_ID}`)).rejects.toBeInstanceOf(InvalidLinkError);
-    await expect(adapter.resolveEmoteLink(`https://7tv.app/emotes/${fx.EMOTE_ID}`)).rejects.toBeInstanceOf(InvalidLinkError);
-    await expect(adapter.resolveUserLink(`https://7tv.app/emotes/${fx.EMOTE_ID}`)).rejects.toBeInstanceOf(InvalidLinkError);
+    await expect(
+      adapter.resolveEmoteLink(`https://7tv.app/users/${fx.USER_ID}`),
+    ).rejects.toBeInstanceOf(InvalidLinkError);
+    await expect(
+      adapter.resolveEmoteLink(`https://7tv.app/emotes/${fx.EMOTE_ID}`),
+    ).rejects.toBeInstanceOf(InvalidLinkError);
+    await expect(
+      adapter.resolveUserLink(`https://7tv.app/emotes/${fx.EMOTE_ID}`),
+    ).rejects.toBeInstanceOf(InvalidLinkError);
   });
 
   test("resolves a user link; active set comes from the Twitch connection", async () => {
@@ -67,9 +77,13 @@ describe("lookups", () => {
   test("getSet accepts an omitted empty list but rejects an incomplete non-empty set", async () => {
     const path = `${API}/emote-sets/${fx.SET_ID}`;
     const empty = { id: fx.SET_ID, name: "Empty" };
-    await expect(setup({ [path]: empty }).adapter.getSet(fx.SET_ID)).resolves.toEqual({ ...empty, emotes: [] });
-    await expect(setup({ [path]: { ...empty, emote_count: 1 } }).adapter.getSet(fx.SET_ID))
-      .rejects.toBeInstanceOf(SevenTvRequestError);
+    await expect(setup({ [path]: empty }).adapter.getSet(fx.SET_ID)).resolves.toEqual({
+      ...empty,
+      emotes: [],
+    });
+    await expect(
+      setup({ [path]: { ...empty, emote_count: 1 } }).adapter.getSet(fx.SET_ID),
+    ).rejects.toBeInstanceOf(SevenTvRequestError);
   });
 
   test("getSet mirrors aliases and skips emotes without data", async () => {
@@ -91,7 +105,10 @@ describe("lookups", () => {
 
   test("malformed 7TV REST responses are typed failures, not missing objects or runtime errors", async () => {
     const { adapter } = setup({
-      [`${API}/emotes/${fx.EMOTE_ID}`]: { ...fx.animatedEmote, host: { ...fx.animatedEmote.host, files: [{}] } },
+      [`${API}/emotes/${fx.EMOTE_ID}`]: {
+        ...fx.animatedEmote,
+        host: { ...fx.animatedEmote.host, files: [{}] },
+      },
       [`${API}/emote-sets/${fx.SET_ID}`]: { ...fx.emoteSet, emotes: [null] },
       [`${API}/users/${fx.USER_ID}`]: { ...fx.user, connections: { platform: "TWITCH" } },
     });
@@ -102,34 +119,51 @@ describe("lookups", () => {
 
   test("unparseable REST JSON preserves the syntax error as a cause", async () => {
     const { adapter } = setup({ [`${API}/users/${fx.USER_ID}`]: new Response("not JSON") });
-    await expect(adapter.getUser(fx.USER_ID)).rejects.toMatchObject({ status: 200, cause: expect.any(SyntaxError) });
+    await expect(adapter.getUser(fx.USER_ID)).rejects.toMatchObject({
+      status: 200,
+      cause: expect.any(SyntaxError),
+    });
   });
 });
 
 describe("exact name search", () => {
   test("requests name-only all-time popularity and takes the first case-insensitive exact name in ranked order", async () => {
     const items = ["PogChamp", "P.o.g", "pOG", "Pog"].map((name, i) => ({ name, id: `e${i}` }));
-    const { adapter, calls } = setup({ [`${API}/gql`]: { data: { emotes: { count: items.length, items } } } });
-    expect(await adapter.findEmoteByExactName("Pog")).toEqual({ id: "e2", name: "pOG", animated: false });
-    expect(calls[0]?.body).toMatchObject({ variables: {
-      query: "Pog", sort: { value: "popularity", order: "DESCENDING" },
-      filter: { category: "TOP", exact_match: true, case_sensitive: false, ignore_tags: true },
-    } });
+    const { adapter, calls } = setup({
+      [`${API}/gql`]: { data: { emotes: { count: items.length, items } } },
+    });
+    expect(await adapter.findEmoteByExactName("Pog")).toEqual({
+      id: "e2",
+      name: "pOG",
+      animated: false,
+    });
+    expect(calls[0]?.body).toMatchObject({
+      variables: {
+        query: "Pog",
+        sort: { value: "popularity", order: "DESCENDING" },
+        filter: { category: "TOP", exact_match: true, case_sensitive: false, ignore_tags: true },
+      },
+    });
   });
 
   test("partial and punctuation variants alone do not match", async () => {
-    const items = [{ name: "Cat-Jam", id: "1" }, { name: "CatJamming", id: "2" }];
+    const items = [
+      { name: "Cat-Jam", id: "1" },
+      { name: "CatJamming", id: "2" },
+    ];
     const { adapter } = setup({ [`${API}/gql`]: { data: { emotes: { count: 2, items } } } });
     expect(await adapter.findEmoteByExactName("catjam")).toBeNull();
   });
 
-  test.each([503, { errors: [{ message: "unavailable" }], data: { emotes: { items: [] } } }, {},
-    { data: { emotes: { count: 1, items: [{ id: "x", name: null }] } } }])(
-    "failed searches are not empty results (%p)", async (response) => {
-      const { adapter } = setup({ [`${API}/gql`]: response });
-      await expect(adapter.findEmoteByExactName("Pog")).rejects.toBeInstanceOf(SevenTvSearchError);
-    },
-  );
+  test.each([
+    503,
+    { errors: [{ message: "unavailable" }], data: { emotes: { items: [] } } },
+    {},
+    { data: { emotes: { count: 1, items: [{ id: "x", name: null }] } } },
+  ])("failed searches are not empty results (%p)", async (response) => {
+    const { adapter } = setup({ [`${API}/gql`]: response });
+    await expect(adapter.findEmoteByExactName("Pog")).rejects.toBeInstanceOf(SevenTvSearchError);
+  });
 });
 
 describe("trending", () => {
@@ -140,8 +174,13 @@ describe("trending", () => {
 
   test("catalog candidates do not depend on image host metadata", async () => {
     const invalidHost = { ...fx.animatedEmote, host: 42 };
-    const { adapter } = setup({ [`${API}/gql`]: { data: { emotes: { count: 2, items: [invalidHost, fx.staticEmote] } } } });
-    expect((await adapter.getTrending("week", 2)).map((emote) => emote.id)).toEqual([fx.EMOTE_ID, fx.STATIC_ID]);
+    const { adapter } = setup({
+      [`${API}/gql`]: { data: { emotes: { count: 2, items: [invalidHost, fx.staticEmote] } } },
+    });
+    expect((await adapter.getTrending("week", 2)).map((emote) => emote.id)).toEqual([
+      fx.EMOTE_ID,
+      fx.STATIC_ID,
+    ]);
   });
 
   test("maps period to category and returns emotes", async () => {
@@ -164,7 +203,12 @@ describe("trending", () => {
 
   test("pages until the limit is reached and truncates", async () => {
     const page = (n: number) => ({
-      data: { emotes: { count: 300, items: Array.from({ length: 100 }, (_, i) => ({ ...fx.staticEmote, id: `E${n}-${i}` })) } },
+      data: {
+        emotes: {
+          count: 300,
+          items: Array.from({ length: 100 }, (_, i) => ({ ...fx.staticEmote, id: `E${n}-${i}` })),
+        },
+      },
     });
     let n = 0;
     const calls: any[] = [];
@@ -172,11 +216,14 @@ describe("trending", () => {
       calls.push(JSON.parse(String(init!.body)));
       return Response.json(page(++n));
     }) as unknown as typeof fetch;
-    const adapter = new SevenTvAdapter(new FakeImagePipeline({ ok: false, reason: "unavailable" }), {
-      fetch: fetchFn,
-      enableEvents: false,
-      pollIntervalMs: 0,
-    });
+    const adapter = new SevenTvAdapter(
+      new FakeImagePipeline({ ok: false, reason: "unavailable" }),
+      {
+        fetch: fetchFn,
+        enableEvents: false,
+        pollIntervalMs: 0,
+      },
+    );
     const emotes = await adapter.getTrending("day", 150);
     expect(emotes).toHaveLength(150);
     expect(calls.map((c) => c.variables.page)).toEqual([1, 2]);
@@ -210,19 +257,34 @@ describe("downloadImage", () => {
 
   test("unknown emote or failed CDN download is unavailable", async () => {
     const { adapter } = setup({ [`${API}/emotes/${fx.EMOTE_ID}`]: fx.animatedEmote });
-    expect(await adapter.downloadImage("01MISSINGMISSINGMISSINGAAA")).toEqual({ ok: false, reason: "unavailable" });
+    expect(await adapter.downloadImage("01MISSINGMISSINGMISSINGAAA")).toEqual({
+      ok: false,
+      reason: "unavailable",
+    });
     expect(await adapter.downloadImage(fx.EMOTE_ID)).toEqual({ ok: false, reason: "unavailable" });
   });
 
   test("an invalid image host is logged as unavailable and is not fetched", async () => {
     const { adapter, calls } = setup({
-      [`${API}/emotes/${fx.EMOTE_ID}`]: { ...fx.animatedEmote, host: { ...fx.animatedEmote.host, url: "//other.invalid/emote/x" } },
+      [`${API}/emotes/${fx.EMOTE_ID}`]: {
+        ...fx.animatedEmote,
+        host: { ...fx.animatedEmote.host, url: "//other.invalid/emote/x" },
+      },
     });
     const logged = spyOn(console, "warn").mockImplementation(() => {});
     try {
-      expect(await adapter.downloadImage(fx.EMOTE_ID)).toEqual({ ok: false, reason: "unavailable" });
+      expect(await adapter.downloadImage(fx.EMOTE_ID)).toEqual({
+        ok: false,
+        reason: "unavailable",
+      });
       expect(calls).toHaveLength(1);
-      expect(logged.mock.calls).toEqual([[expect.stringMatching(/seventv_image_unavailable operation=lookup_emote emote=\w+ retryable=false error=InvalidSevenTvPayloadError$/)]]);
+      expect(logged.mock.calls).toEqual([
+        [
+          expect.stringMatching(
+            /seventv_image_unavailable operation=lookup_emote emote=\w+ retryable=false error=InvalidSevenTvPayloadError$/,
+          ),
+        ],
+      ]);
     } finally {
       logged.mockRestore();
     }
@@ -230,7 +292,10 @@ describe("downloadImage", () => {
 
   test("a transient metadata failure stays retryable rather than masquerading as an unusable image", async () => {
     const path = `${API}/emotes/${fx.EMOTE_ID}`;
-    const routes: Record<string, unknown> = { [path]: 503, [`https://cdn.7tv.app/emote/${fx.EMOTE_ID}/2x.webp`]: bytes };
+    const routes: Record<string, unknown> = {
+      [path]: 503,
+      [`https://cdn.7tv.app/emote/${fx.EMOTE_ID}/2x.webp`]: bytes,
+    };
     const { adapter } = setup(routes);
     expect(await adapter.downloadImage(fx.EMOTE_ID)).toEqual({ ok: false, reason: "retryable" });
     routes[path] = fx.animatedEmote;
@@ -239,7 +304,10 @@ describe("downloadImage", () => {
 
   test("a CDN outage does not classify an emote as permanently unavailable", async () => {
     const path = `https://cdn.7tv.app/emote/${fx.EMOTE_ID}/2x.webp`;
-    const routes: Record<string, unknown> = { [`${API}/emotes/${fx.EMOTE_ID}`]: fx.animatedEmote, [path]: 503 };
+    const routes: Record<string, unknown> = {
+      [`${API}/emotes/${fx.EMOTE_ID}`]: fx.animatedEmote,
+      [path]: 503,
+    };
     const { adapter } = setup(routes);
     expect(await adapter.downloadImage(fx.EMOTE_ID)).toEqual({ ok: false, reason: "retryable" });
     routes[path] = bytes;
@@ -248,8 +316,14 @@ describe("downloadImage", () => {
 
   test("passes through the pipeline's too-large verdict and preview image", async () => {
     const fetchFn = (async (u: string) =>
-      u.includes("cdn") ? new Response(bytes) : Response.json(fx.animatedEmote)) as unknown as typeof fetch;
-    const failure = { ok: false, reason: "too-large", previewImage: { bytes, animated: false } } as const;
+      u.includes("cdn")
+        ? new Response(bytes)
+        : Response.json(fx.animatedEmote)) as unknown as typeof fetch;
+    const failure = {
+      ok: false,
+      reason: "too-large",
+      previewImage: { bytes, animated: false },
+    } as const;
     const adapter = new SevenTvAdapter(new FakeImagePipeline(failure), {
       fetch: fetchFn,
       enableEvents: false,
