@@ -212,7 +212,7 @@ docker stop 7tv-sync-test-db
 
 ## Contributing
 
-Specs, requests and progress are tracked in [GitHub Issues](https://github.com/RobDeFlop/7tv-discord-sync/issues). Contributor and agent rules, including architecture and TypeScript standards, are in [AGENTS.md](AGENTS.md); architectural decisions are under [`docs/adr/`](docs/adr/).
+Specs, requests and progress are tracked in [GitHub Issues](https://github.com/RobDeFlop/7tv-discord-sync/issues). Contributor and agent rules, including architecture and TypeScript standards, are in [AGENTS.md](AGENTS.md) and [CODING_STANDARDS.md](CODING_STANDARDS.md); architectural decisions are under [`docs/adr/`](docs/adr/).
 
 ## License
 
