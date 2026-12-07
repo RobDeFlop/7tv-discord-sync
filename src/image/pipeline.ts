@@ -3,6 +3,9 @@ import { SquareCropWindow, type EmojiImage, type EmoteFraming } from "../domain/
 import { logger, Logger, LogLevel } from "../logger.ts";
 import { DiscordPort, type ImageOptions, type ImageResult } from "../ports/index.ts";
 
+/** Opens one frame of the source image, counting from 0. */
+type FrameReader = (page: number) => Sharp;
+
 export interface PrepareOptions {
   /** Defaults to Discord's 256 KB emoji limit. Output must be strictly smaller. */
   maxBytes?: number;
@@ -23,6 +26,8 @@ export class ImagePipeline {
   /** Palette sizes to try, richest first; 256 is the most a GIF holds. */
   // biome-ignore lint/style/noMagicNumbers: a table of values that the constant's name explains.
   private static readonly COLOURS = [256, 128, 64, 32];
+  /** A smaller palette does not halve a GIF, so an output this far over the limit skips the rest. */
+  private static readonly HOPELESS_FACTOR = 2;
   /** Dropping more than three frames in four makes an animation unreadable. */
   private static readonly MAX_FRAME_STEP = 4;
   /** Each crop candidate on the crop sheet is drawn this many pixels square. */
@@ -49,8 +54,10 @@ export class ImagePipeline {
     try {
       const meta = await sharp(input, { animated: true }).metadata();
       const animated = (meta.pages ?? 1) > 1;
+      operation = "decode_frames";
+      const frames = await this.frameReader(input, meta);
       operation = "find_visible_bounds";
-      const bounds = await this.transparentBorderCrop(input, meta);
+      const bounds = await this.transparentBorderCrop(frames, meta);
       const width = bounds?.width ?? meta.width;
       const height = bounds?.height ?? meta.pageHeight ?? meta.height;
       const side = Math.min(width, height);
@@ -70,7 +77,7 @@ export class ImagePipeline {
       const cropSheet =
         options.cropSheet && framing === "full-frame" && cropWindow
           ? await this.renderCropSheet(
-              input,
+              frames,
               meta,
               cropWindow.candidates().map((candidate) => ({
                 left:
@@ -83,8 +90,8 @@ export class ImagePipeline {
           : undefined;
       operation = animated ? "encode_gif" : "encode_png";
       const bytes = animated
-        ? await this.shrinkAnimated(input, meta, crop, longest, Boolean(squareCrop))
-        : await this.shrinkStatic(input, crop, longest);
+        ? await this.shrinkAnimated(frames, meta, crop, longest, Boolean(squareCrop))
+        : await this.shrinkStatic(frames, crop, longest);
       if (bytes && bytes.length < this.maxBytes)
         return { ok: true, image: { bytes, animated }, cropWindow, cropSheet };
       if (bytes)
@@ -97,7 +104,7 @@ export class ImagePipeline {
         };
 
       operation = "encode_preview";
-      const preview = await this.openFrame(input, crop)
+      const preview = await this.openFrame(frames, crop)
         .resize(ImagePipeline.MAX_EDGE, ImagePipeline.MAX_EDGE, {
           fit: "inside",
           withoutEnlargement: true,
@@ -121,16 +128,37 @@ export class ImagePipeline {
   }
 
   /**
+   * Decode an animation once. Asking for one page at a time replays the earlier frames on every
+   * read, which costs a long animation tens of seconds per pass.
+   * Static and 16-bit sources are read from the file, which keeps their full depth.
+   */
+  private async frameReader(input: Uint8Array, meta: Metadata): Promise<FrameReader> {
+    const pages = meta.pages ?? 1;
+    if (pages < 2 || meta.depth !== "uchar") return (page) => sharp(input, { page });
+    const { data, info } = await sharp(input, { animated: true })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const { width, channels } = info;
+    const height = info.height / pages;
+    const frameBytes = width * height * channels;
+    return (page) =>
+      sharp(data.subarray(page * frameBytes, (page + 1) * frameBytes), {
+        raw: { width, height, channels },
+      });
+  }
+
+  /**
    * The sheet only helps the admin choose, so a failure drops the sheet and keeps the emote
    * importable. The preview then offers the crop select without the picture.
    */
   private async renderCropSheet(
-    input: Uint8Array,
+    source: FrameReader,
     meta: Metadata,
     squares: readonly Region[],
   ): Promise<EmojiImage | undefined> {
     try {
-      return await this.composeCropSheet(input, meta, squares);
+      return await this.composeCropSheet(source, meta, squares);
     } catch (error) {
       logger.write(
         LogLevel.Warn,
@@ -146,14 +174,14 @@ export class ImagePipeline {
    * Protected so a test can make the sheet fail without making the whole image fail.
    */
   protected async composeCropSheet(
-    input: Uint8Array,
+    source: FrameReader,
     meta: Metadata,
     squares: readonly Region[],
   ): Promise<EmojiImage> {
     const pages = meta.pages ?? 1;
     if (pages < 2)
       return {
-        bytes: await (await this.sheetFrame(input, squares, 0)).png().toBuffer(),
+        bytes: await (await this.sheetFrame(source, squares, 0)).png().toBuffer(),
         animated: false,
       };
     // Keep the sheet's work bounded for long animations by sampling frames evenly.
@@ -162,7 +190,7 @@ export class ImagePipeline {
     const frames: Buffer[] = [];
     let info: { width: number; height: number } | undefined;
     for (const page of kept) {
-      const frame = await (await this.sheetFrame(input, squares, page))
+      const frame = await (await this.sheetFrame(source, squares, page))
         .raw()
         .toBuffer({ resolveWithObject: true });
       frames.push(frame.data);
@@ -184,13 +212,13 @@ export class ImagePipeline {
 
   /** One page of the sheet: the candidate squares of that source page side by side. */
   private async sheetFrame(
-    input: Uint8Array,
+    source: FrameReader,
     squares: readonly Region[],
     page: number,
   ): Promise<Sharp> {
     const edge = ImagePipeline.SHEET_TILE_EDGE;
     const tiles = squares.map(async (square, index) => ({
-      input: await this.openFrame(input, square, page).resize(edge, edge).png().toBuffer(),
+      input: await this.openFrame(source, square, page).resize(edge, edge).png().toBuffer(),
       left: index * (edge + ImagePipeline.SHEET_TILE_GAP),
       top: 0,
     }));
@@ -205,7 +233,7 @@ export class ImagePipeline {
   }
 
   private async transparentBorderCrop(
-    input: Uint8Array,
+    source: FrameReader,
     meta: Metadata,
   ): Promise<Region | null | undefined> {
     if (!meta.hasAlpha) return undefined;
@@ -218,7 +246,7 @@ export class ImagePipeline {
     const sixteenBitAlpha = meta.depth === "ushort";
     // Scan the source frames before resizing or dropping any, so motion does not change the framing.
     for (let page = 0; page < (meta.pages ?? 1); page++) {
-      const { data, info } = await sharp(input, { page })
+      const { data, info } = await source(page)
         .ensureAlpha()
         .toColourspace(sixteenBitAlpha ? "rgb16" : "srgb")
         .extractChannel("alpha")
@@ -243,20 +271,20 @@ export class ImagePipeline {
     return { left, top, width: right - left + 1, height: bottom - top + 1 };
   }
 
-  private openFrame(input: Uint8Array, crop: Region | undefined, page = 0): Sharp {
-    const frame = sharp(input, { page });
+  private openFrame(source: FrameReader, crop: Region | undefined, page = 0): Sharp {
+    const frame = source(page);
     return crop ? frame.extract(crop) : frame;
   }
 
   private async shrinkStatic(
-    input: Uint8Array,
+    source: FrameReader,
     crop: Region | undefined,
     longest: number,
   ): Promise<Uint8Array | null> {
     const sizes = [longest, ...ImagePipeline.SIZES.filter((s) => s < longest)];
     for (const size of sizes) {
       for (const colours of [undefined, ...ImagePipeline.COLOURS.slice(1)]) {
-        const out = await this.openFrame(input, crop)
+        const out = await this.openFrame(source, crop)
           .resize(size, size, { fit: "inside", withoutEnlargement: true })
           .png(colours ? { palette: true, colours } : { compressionLevel: 9 })
           .toBuffer();
@@ -267,7 +295,7 @@ export class ImagePipeline {
   }
 
   private async shrinkAnimated(
-    input: Uint8Array,
+    source: FrameReader,
     meta: Metadata,
     crop: Region | undefined,
     longest: number,
@@ -279,58 +307,39 @@ export class ImagePipeline {
     const delays = meta.delay ?? [];
     let smallestCrop: Buffer | null = null;
     for (const size of sizes) {
+      // Every attempt at this size draws from the same resized frames.
+      const resized = await Promise.all(
+        Array.from({ length: pages }, (_, page) =>
+          this.openFrame(source, crop, page)
+            .resize(size, size, { fit: "inside", withoutEnlargement: true })
+            .ensureAlpha()
+            .raw()
+            .toBuffer({ resolveWithObject: true }),
+        ),
+      );
+      const [first] = resized;
+      if (!first) return null;
+      const { width, height } = first.info;
       for (let keepEvery = 1; keepEvery <= ImagePipeline.MAX_FRAME_STEP; keepEvery++) {
+        const kept = ImagePipeline.keptPages(pages, keepEvery);
+        if (kept.length < 2) continue;
+        const raw = Buffer.concat(
+          resized.filter((_, page) => page % keepEvery === 0).map((f) => f.data),
+        );
+        const delay = ImagePipeline.keptDelays(kept, pages, delays);
         for (const colours of ImagePipeline.COLOURS) {
-          const out = await this.encodeGif(
-            input,
-            crop,
-            size,
-            keepEvery,
-            colours,
-            pages,
-            delays,
-            squareCrop,
-          );
-          if (!out) continue;
+          const out = await sharp(raw, {
+            raw: { width, height: height * kept.length, channels: 4, pageHeight: height },
+          })
+            .gif({ colours, loop: 0, delay, effort: 3, keepDuplicateFrames: squareCrop })
+            .toBuffer();
           if (out.length < this.maxBytes) return out;
           if (squareCrop && (!smallestCrop || out.length < smallestCrop.length)) smallestCrop = out;
+          if (out.length >= this.maxBytes * ImagePipeline.HOPELESS_FACTOR) break;
         }
       }
     }
     return smallestCrop;
-  }
-
-  private async encodeGif(
-    input: Uint8Array,
-    crop: Region | undefined,
-    size: number,
-    keepEvery: number,
-    colours: number,
-    pages: number,
-    delays: number[],
-    keepDuplicateFrames: boolean,
-  ): Promise<Buffer | null> {
-    const kept = ImagePipeline.keptPages(pages, keepEvery);
-    if (kept.length < 2) return null;
-    const newDelays = ImagePipeline.keptDelays(kept, pages, delays);
-    const frames = await Promise.all(
-      kept.map((page) =>
-        this.openFrame(input, crop, page)
-          .resize(size, size, { fit: "inside", withoutEnlargement: true })
-          .ensureAlpha()
-          .raw()
-          .toBuffer({ resolveWithObject: true }),
-      ),
-    );
-    const [first] = frames;
-    if (!first) return null;
-    const { width, height } = first.info;
-    const raw = Buffer.concat(frames.map((f) => f.data));
-    return sharp(raw, {
-      raw: { width, height: height * frames.length, channels: 4, pageHeight: height },
-    })
-      .gif({ colours, loop: 0, delay: newDelays, effort: 3, keepDuplicateFrames })
-      .toBuffer();
   }
 
   private static keptPages(pages: number, keepEvery: number): number[] {
