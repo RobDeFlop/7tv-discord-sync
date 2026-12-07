@@ -52,6 +52,16 @@ describe("Requested Emote proposal and confirmation", () => {
     ]);
   });
 
+  test("only an admin preview asks for a crop sheet; sync uploads skip it", async () => {
+    const { core, prepare, sevenTv } = setup();
+    sevenTv.setArtworkSize("a", 8, 4);
+    await core.linkSourceSet(S, userLink);
+    expect(sevenTv.downloadCount("a")).toBe(1);
+    expect(sevenTv.requestedCropSheet("a")).toBe(false);
+    expect((await prepare()).cropSheet).toBeDefined();
+    expect(sevenTv.requestedCropSheet("a")).toBe(true);
+  });
+
   test("a saved crop alone does not make sync recreate an emoji", async () => {
     const { core, discord, sevenTv, store } = setup();
     const emote = await sevenTv.resolveEmoteLink("https://7tv.app/emotes/a");

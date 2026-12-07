@@ -433,3 +433,13 @@ test("a replacement preview keeps the Replace label when a crop is picked", asyn
   expect(shown).toMatchObject({ kind: "ready", replacementLabel: "Replace WOAH" });
   expect(shown.crop?.selected).toBe(3);
 });
+
+test("a croppable emote whose sheet failed still offers the crop select", () => {
+  const { prepared } = setup(true);
+  const previews = new EmoteAddPreviews({ addEmote: mock(), prepareEmoteCrop: mock() });
+  const shown = previewOf(
+    previews.open("server", "admin", "emote add", { ...prepared, cropSheet: undefined }),
+    "Expected an actionable preview",
+  );
+  expect(shown.crop).toEqual({ axis: "horizontal", choices: 5, selected: "full-frame" });
+});

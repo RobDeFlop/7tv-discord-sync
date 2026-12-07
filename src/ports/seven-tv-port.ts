@@ -12,8 +12,8 @@ import type {
 } from "../domain/index.ts";
 
 /**
- * `cropSheet` is a PNG of every crop candidate, present only when the full frame is requested and
- * the artwork is not square.
+ * `cropSheet` is a PNG of every crop candidate. It is present only when the caller asks for it,
+ * the full frame is requested and the artwork is not square.
  */
 export type ImageResult =
   | { ok: true; image: EmojiImage; cropWindow?: SquareCropWindow; cropSheet?: Uint8Array }
@@ -25,6 +25,11 @@ export type ImageResult =
       cropSheet?: Uint8Array;
     }
   | { ok: false; reason: "unavailable" | "retryable" };
+
+export interface ImageOptions {
+  /** Render the crop sheet. Only an admin preview shows it, so sync leaves this off to save the work. */
+  readonly cropSheet?: boolean;
+}
 
 export type SevenTvChange =
   | { type: "set-changed"; setId: SevenTvSetId }
@@ -49,7 +54,11 @@ export abstract class SevenTvPort {
    * includes a preview image that must not be used as a replacement upload.
    * A retryable failure is not a verdict on the image and may succeed in a later run.
    */
-  public abstract downloadImage(id: SevenTvEmoteId, framing?: EmoteFraming): Promise<ImageResult>;
+  public abstract downloadImage(
+    id: SevenTvEmoteId,
+    framing?: EmoteFraming,
+    options?: ImageOptions,
+  ): Promise<ImageResult>;
 
   /** Returns an unsubscribe function. */
   public subscribe(listener: SevenTvListener): () => void {

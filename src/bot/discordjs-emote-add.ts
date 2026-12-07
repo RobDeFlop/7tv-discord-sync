@@ -126,7 +126,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     });
     const reply = {
       ...new DetailedSlashReply(embed).render(hasEmbedLinks),
-      ...(hasEmbedLinks && crop
+      ...(hasEmbedLinks && crop?.sheet
         ? {
             embeds: [
               embed,
@@ -143,7 +143,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
         ? { files: [{ attachment: Buffer.from(preview.image.bytes), name: filename }] }
         : {}),
     };
-    if (crop)
+    if (crop?.sheet)
       reply.files?.push({
         attachment: Buffer.from(crop.sheet.bytes),
         name: DiscordJsEmoteAddInteraction.SHEET_FILENAME,

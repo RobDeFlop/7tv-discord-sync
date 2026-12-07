@@ -12,7 +12,7 @@ import {
 } from "../../domain/index.ts";
 import type { ImagePipeline } from "../../image/pipeline.ts";
 import { logger, Logger, LogLevel } from "../../logger.ts";
-import { SevenTvPort, type ImageResult } from "../../ports/index.ts";
+import { SevenTvPort, type ImageOptions, type ImageResult } from "../../ports/index.ts";
 import { EventApiClient, WebSocketEventSocket, type Dispatch, type EventSocket } from "./events.ts";
 import { SevenTvLink } from "./links.ts";
 import {
@@ -202,9 +202,13 @@ export class SevenTvAdapter extends SevenTvPort {
     }
   }
 
-  public async downloadImage(id: SevenTvEmoteId, framing?: EmoteFraming): Promise<ImageResult> {
+  public async downloadImage(
+    id: SevenTvEmoteId,
+    framing?: EmoteFraming,
+    options?: ImageOptions,
+  ): Promise<ImageResult> {
     const cached = this.cachedSource(id);
-    if (cached) return this.prepareImage(id, cached, framing);
+    if (cached) return this.prepareImage(id, cached, framing, options);
     let emote: ApiEmote | null;
     try {
       emote = await this.getJson(`${API}/emotes/${id}`, (value) => isApiEmote(value));
@@ -236,16 +240,17 @@ export class SevenTvAdapter extends SevenTvPort {
       return SevenTvAdapter.imageUnavailable(id, "download_cdn", Logger.failure(error), true);
     }
     this.cacheSource(id, bytes);
-    return this.prepareImage(id, bytes, framing);
+    return this.prepareImage(id, bytes, framing, options);
   }
 
   private async prepareImage(
     id: SevenTvEmoteId,
     bytes: Uint8Array,
     framing?: EmoteFraming,
+    options?: ImageOptions,
   ): Promise<ImageResult> {
     try {
-      return await this.imagePipeline.prepare(bytes, framing);
+      return await this.imagePipeline.prepare(bytes, framing, options);
     } catch (error) {
       return SevenTvAdapter.imageUnavailable(id, "prepare_image", Logger.failure(error));
     }

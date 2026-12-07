@@ -24,6 +24,7 @@ import {
   DiscordPort,
   SevenTvPort,
   StorePort,
+  type ImageOptions,
   type ImageResult,
   type SevenTvChange,
 } from "../ports/index.ts";
@@ -317,6 +318,13 @@ export class FakeSevenTv extends SevenTvPort {
     return this.downloads.get(id) ?? 0;
   }
 
+  private readonly sheetRequests = new Set<SevenTvEmoteId>();
+
+  /** Whether any download of this emote asked for a crop sheet. */
+  public requestedCropSheet(id: SevenTvEmoteId): boolean {
+    return this.sheetRequests.has(id);
+  }
+
   /**
    * Register the artwork size of an emote. A non-square emote gets a crop window and, at full frame, a crop sheet; a crop's bytes are
    * the decimal text of its offset, so tests can tell framings apart without decoding images.
@@ -335,15 +343,19 @@ export class FakeSevenTv extends SevenTvPort {
   public async downloadImage(
     id: SevenTvEmoteId,
     framing: EmoteFraming = "full-frame",
+    options: ImageOptions = {},
   ): Promise<ImageResult> {
     this.downloads.set(id, this.downloadCount(id) + 1);
+    if (options.cropSheet) this.sheetRequests.add(id);
     const emote = this.emotes.get(id);
     if (!emote || this.unavailableImages.has(id)) return { ok: false, reason: "unavailable" };
     const size = this.imageSizes.get(id) ?? 0;
     const artwork = this.artworkSizes.get(id);
     const cropWindow = artwork && SquareCropWindow.over(artwork.width, artwork.height, framing);
     const cropSheet =
-      cropWindow && framing === "full-frame" ? new TextEncoder().encode("crop-sheet") : undefined;
+      options.cropSheet && cropWindow && framing === "full-frame"
+        ? new TextEncoder().encode("crop-sheet")
+        : undefined;
     if (size > DiscordPort.EMOJI_MAX_BYTES) {
       return {
         ok: false,
@@ -390,7 +402,11 @@ export class FakeStore extends StorePort {
 
 /** Records inputs and returns the bytes as a static fixture unless configured to fail. */
 export class FakeImagePipeline extends ImagePipeline {
-  public readonly processed: { bytes: Uint8Array; framing: EmoteFraming }[] = [];
+  public readonly processed: {
+    bytes: Uint8Array;
+    framing: EmoteFraming;
+    options?: ImageOptions;
+  }[] = [];
 
   public constructor(private readonly failure?: Extract<ImageResult, { ok: false }>) {
     super();
@@ -399,8 +415,9 @@ export class FakeImagePipeline extends ImagePipeline {
   public override async prepare(
     bytes: Uint8Array,
     framing: EmoteFraming = "full-frame",
+    options?: ImageOptions,
   ): Promise<ImageResult> {
-    this.processed.push({ bytes, framing });
+    this.processed.push(options ? { bytes, framing, options } : { bytes, framing });
     return this.failure ?? { ok: true, image: { bytes, animated: false } };
   }
 }

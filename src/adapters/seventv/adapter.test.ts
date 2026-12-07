@@ -375,6 +375,16 @@ describe("downloadImage", () => {
       ]);
     });
 
+    test("passes the crop sheet request to the pipeline, from the network and from the cache", async () => {
+      const { adapter, processed } = setup(route(EMOTE_ID));
+      await adapter.downloadImage(EMOTE_ID, "full-frame", { cropSheet: true });
+      await adapter.downloadImage(EMOTE_ID, "full-frame", { cropSheet: true });
+      expect(processed.map((entry) => entry.options)).toEqual([
+        { cropSheet: true },
+        { cropSheet: true },
+      ]);
+    });
+
     test("fetches again once the lifetime has passed", async () => {
       const { adapter, calls } = setup(route(EMOTE_ID));
       const now = spyOn(Date, "now").mockReturnValue(1_000);

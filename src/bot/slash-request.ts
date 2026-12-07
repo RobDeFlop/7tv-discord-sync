@@ -6,7 +6,8 @@ export type EmoteFrameChoice = "full-frame" | number;
 
 /** The crop sheet and the select that picks from it; shown only for artwork that can be cropped. */
 export interface EmoteCropControls {
-  sheet: EmojiImage;
+  /** Missing when the sheet could not be rendered; the select still works. */
+  sheet?: EmojiImage;
   axis: "horizontal" | "vertical";
   /** How many candidates the sheet shows, which is how many numbered select options exist. */
   choices: number;

@@ -1,7 +1,7 @@
 import sharp, { type Metadata, type Region, type Sharp } from "sharp";
 import { SquareCropWindow, type EmoteFraming } from "../domain/index.ts";
 import { logger, Logger, LogLevel } from "../logger.ts";
-import { DiscordPort, type ImageResult } from "../ports/index.ts";
+import { DiscordPort, type ImageOptions, type ImageResult } from "../ports/index.ts";
 
 export interface PrepareOptions {
   /** Defaults to Discord's 256 KB emoji limit. Output must be strictly smaller. */
@@ -41,6 +41,7 @@ export class ImagePipeline {
   public async prepare(
     input: Uint8Array,
     framing: EmoteFraming = "full-frame",
+    options: ImageOptions = {},
   ): Promise<ImageResult> {
     let operation = "probe_image";
     try {
@@ -64,9 +65,8 @@ export class ImagePipeline {
           }
         : (bounds ?? undefined);
       const longest = squareCrop ? side : Math.max(width, height);
-      operation = "render_crop_sheet";
       const cropSheet =
-        framing === "full-frame" && cropWindow
+        options.cropSheet && framing === "full-frame" && cropWindow
           ? await this.renderCropSheet(input, bounds, cropWindow, side)
           : undefined;
       operation = animated ? "encode_gif" : "encode_png";
@@ -109,7 +109,29 @@ export class ImagePipeline {
   }
 
   /** The first frame of every candidate square, left to right, as one PNG. */
+  /**
+   * The sheet only helps the admin choose, so a failure drops the sheet and keeps the emote
+   * importable. The preview then offers the crop select without the picture.
+   */
   private async renderCropSheet(
+    input: Uint8Array,
+    bounds: Region | null | undefined,
+    cropWindow: SquareCropWindow,
+    side: number,
+  ): Promise<Uint8Array | undefined> {
+    try {
+      return await this.composeCropSheet(input, bounds, cropWindow, side);
+    } catch (error) {
+      logger.write(
+        LogLevel.Warn,
+        `image_crop_sheet_failed operation=render_crop_sheet ${Logger.failure(error)}`,
+      );
+      return undefined;
+    }
+  }
+
+  /** Protected so a test can make the sheet fail without making the whole image fail. */
+  protected async composeCropSheet(
     input: Uint8Array,
     bounds: Region | null | undefined,
     cropWindow: SquareCropWindow,

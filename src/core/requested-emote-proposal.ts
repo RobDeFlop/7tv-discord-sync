@@ -93,7 +93,7 @@ export class RequestedEmoteProposals {
     const managed = synced.state.findManaged(emote.id);
     const existing = managed ? synced.emojiOf(managed) : undefined;
     const result = await this.sevenTv
-      .downloadImage(emote.id, framing)
+      .downloadImage(emote.id, framing, { cropSheet: true })
       .catch((error: unknown): ImageResult => {
         if (!existing) throw error;
         logger.write(

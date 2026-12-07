@@ -355,6 +355,33 @@ describe("ImagePipeline", () => {
     const sheetWidth = 5 * ImagePipeline.SHEET_TILE_EDGE + 4 * ImagePipeline.SHEET_TILE_GAP;
 
     const sheetOf = (result: ImageResult) => ("cropSheet" in result ? result.cropSheet : undefined);
+    const sheetRequest = { cropSheet: true };
+    const wideFixture = () =>
+      sharp(noise(20 * 8 * 3), { raw: { width: 20, height: 8, channels: 3 } })
+        .png()
+        .toBuffer();
+
+    test("no sheet is rendered unless the caller asks for one", async () => {
+      const result = await new ImagePipeline().prepare(await wideFixture());
+      expect(result.ok).toBe(true);
+      expect(sheetOf(result)).toBeUndefined();
+    });
+
+    test("a failed sheet drops only the sheet and keeps the image importable", async () => {
+      class FailingSheet extends ImagePipeline {
+        protected override composeCropSheet(): Promise<Uint8Array> {
+          return Promise.reject(new Error("sheet failed"));
+        }
+      }
+      const result = await new FailingSheet().prepare(
+        await wideFixture(),
+        "full-frame",
+        sheetRequest,
+      );
+      if (!result.ok) throw new Error("Expected an importable image");
+      expect(result.cropWindow).toBeDefined();
+      expect(result.cropSheet).toBeUndefined();
+    });
 
     test.each([
       { orientation: "wide", width: 20, height: 8 },
@@ -365,7 +392,7 @@ describe("ImagePipeline", () => {
       })
         .png()
         .toBuffer();
-      const result = await new ImagePipeline().prepare(input);
+      const result = await new ImagePipeline().prepare(input, "full-frame", sheetRequest);
       if (!result.ok || !result.cropSheet) throw new Error("Expected a crop sheet");
       expect(await sharp(result.cropSheet).metadata()).toMatchObject({
         format: "png",
@@ -383,7 +410,7 @@ describe("ImagePipeline", () => {
       const input = await sharp(pixels, { raw: { width, height, channels: 3 } })
         .png()
         .toBuffer();
-      const result = await new ImagePipeline().prepare(input);
+      const result = await new ImagePipeline().prepare(input, "full-frame", sheetRequest);
       if (!result.ok || !result.cropSheet) throw new Error("Expected a crop sheet");
       const { data, info } = await sharp(result.cropSheet)
         .raw()
@@ -400,7 +427,11 @@ describe("ImagePipeline", () => {
       const input = await sharp(noise(20 * 8 * 3), { raw: { width: 20, height: 8, channels: 3 } })
         .png()
         .toBuffer();
-      const result = await new ImagePipeline({ maxBytes: 1 }).prepare(input);
+      const result = await new ImagePipeline({ maxBytes: 1 }).prepare(
+        input,
+        "full-frame",
+        sheetRequest,
+      );
       if (result.ok || result.reason !== "too-large") throw new Error("Expected too-large");
       expect(result.cropSheet).toBeDefined();
     });
@@ -418,7 +449,7 @@ describe("ImagePipeline", () => {
       })
         .webp({ lossless: true, loop: 0, delay: [50, 50] })
         .toBuffer();
-      const result = await new ImagePipeline().prepare(input);
+      const result = await new ImagePipeline().prepare(input, "full-frame", sheetRequest);
       if (!result.ok || !result.cropSheet) throw new Error("Expected a crop sheet");
       expect(result.image.animated).toBe(true);
       const { data } = await sharp(result.cropSheet).raw().toBuffer({ resolveWithObject: true });
@@ -427,14 +458,14 @@ describe("ImagePipeline", () => {
 
     test("square art and a chosen framing return no sheet", async () => {
       const square = await staticFixture(16, "png");
-      const squareResult = await new ImagePipeline().prepare(square);
+      const squareResult = await new ImagePipeline().prepare(square, "full-frame", sheetRequest);
       expect(squareResult.ok).toBe(true);
       expect(sheetOf(squareResult)).toBeUndefined();
       const wide = await sharp(noise(20 * 8 * 3), { raw: { width: 20, height: 8, channels: 3 } })
         .png()
         .toBuffer();
       for (const framing of ["square-crop", { offset: 4 }] as const) {
-        const result = await new ImagePipeline().prepare(wide, framing);
+        const result = await new ImagePipeline().prepare(wide, framing, sheetRequest);
         expect(result.ok).toBe(true);
         expect(sheetOf(result)).toBeUndefined();
       }

@@ -236,6 +236,18 @@ test.each([true, false])(
   },
 );
 
+test("a croppable preview without a sheet still offers the select, with one embed and one file", () => {
+  const reply = DiscordJsEmoteAddInteraction.previewReply(
+    { ...preview, crop: { axis: "horizontal", choices: 5, selected: "full-frame" } },
+    true,
+  );
+  expect(reply.embeds).toHaveLength(1);
+  expect(reply.files).toEqual([
+    { name: "preview.gif", attachment: Buffer.from(preview.image.bytes) },
+  ]);
+  expect(selectOf(reply).options).toHaveLength(6);
+});
+
 test("a preview that cannot be cropped has one embed, one file and no select", () => {
   const reply = DiscordJsEmoteAddInteraction.previewReply(preview, true);
   expect(reply.embeds).toHaveLength(1);

@@ -204,15 +204,14 @@ export class EmoteAddPreviews {
     const { emote, previewImage: image } = proposal;
     const { cropWindow } = session.fullFrame;
     const sheet = session.fullFrame.cropSheet;
-    const crop =
-      cropWindow && sheet
-        ? {
-            sheet,
-            axis: cropWindow.axis,
-            choices: cropWindow.candidates().length,
-            selected: EmoteAddPreviews.selection(proposal, framing),
-          }
-        : undefined;
+    const crop = cropWindow
+      ? {
+          sheet,
+          axis: cropWindow.axis,
+          choices: cropWindow.candidates().length,
+          selected: EmoteAddPreviews.selection(proposal, framing),
+        }
+      : undefined;
     const preview = {
       emoteUrl: `https://7tv.app/emotes/${emote.id}`,
       originalName: emote.name,
