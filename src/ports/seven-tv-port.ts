@@ -11,9 +11,19 @@ import type {
   TrendingPeriod,
 } from "../domain/index.ts";
 
+/**
+ * `cropSheet` is a PNG of every crop candidate, present only when the full frame is requested and
+ * the artwork is not square.
+ */
 export type ImageResult =
-  | { ok: true; image: EmojiImage; cropWindow?: SquareCropWindow }
-  | { ok: false; reason: "too-large"; previewImage: EmojiImage; cropWindow?: SquareCropWindow }
+  | { ok: true; image: EmojiImage; cropWindow?: SquareCropWindow; cropSheet?: Uint8Array }
+  | {
+      ok: false;
+      reason: "too-large";
+      previewImage: EmojiImage;
+      cropWindow?: SquareCropWindow;
+      cropSheet?: Uint8Array;
+    }
   | { ok: false; reason: "unavailable" | "retryable" };
 
 export type SevenTvChange =

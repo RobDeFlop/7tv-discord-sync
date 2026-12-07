@@ -25,6 +25,8 @@ interface ProposalPreviewFields {
   /** The image the admin sees. For an upload or replacement these exact bytes are what gets uploaded. */
   readonly previewImage: EmojiImage;
   readonly cropWindow?: SquareCropWindow;
+  /** Every crop candidate side by side; present only on the full-frame proposal of non-square artwork. */
+  readonly cropSheet?: EmojiImage;
 }
 
 interface ConfirmableProposalFields extends ProposalPreviewFields {
@@ -104,6 +106,7 @@ export class RequestedEmoteProposals {
     const snapshot = { ...emote };
     if (!result.ok) return this.unimportable(synced, snapshot, framing, result);
     const image = RequestedEmoteProposals.copyImage(result.image);
+    const cropSheet = RequestedEmoteProposals.copySheet(result.cropSheet);
 
     const appliedFraming =
       typeof framing === "object" && result.cropWindow ? result.cropWindow.framing : framing;
@@ -126,6 +129,7 @@ export class RequestedEmoteProposals {
         emote: snapshot,
         previewImage: image,
         cropWindow: result.cropWindow,
+        cropSheet,
         defaultName: existing.name,
         framing: appliedFraming,
         originalId: existing.id,
@@ -141,6 +145,7 @@ export class RequestedEmoteProposals {
       emote: snapshot,
       previewImage: image,
       cropWindow: result.cropWindow,
+      cropSheet,
       defaultName: slot?.name ?? existing?.name ?? emote.name,
       framing: appliedFraming,
       approvedDisplacement: slot?.displace ?? null,
@@ -180,6 +185,10 @@ export class RequestedEmoteProposals {
     const managed = synced.state.findManaged(emote.id);
     const existing = managed ? synced.emojiOf(managed) : undefined;
     const cropWindow = result.reason === "too-large" ? result.cropWindow : undefined;
+    const cropSheet =
+      result.reason === "too-large"
+        ? RequestedEmoteProposals.copySheet(result.cropSheet)
+        : undefined;
     if (existing && framing === "full-frame") {
       const previewImage = await synced.downloadEmojiImage(existing);
       if (previewImage)
@@ -188,6 +197,7 @@ export class RequestedEmoteProposals {
           emote,
           previewImage,
           cropWindow,
+          cropSheet,
           defaultName: existing.name,
           discordEmojiId: existing.id,
         };
@@ -199,6 +209,7 @@ export class RequestedEmoteProposals {
         emote,
         previewImage: RequestedEmoteProposals.copyImage(result.previewImage),
         cropWindow,
+        cropSheet,
       };
     const { message } = SlotAcquisition.imageFailure(emote, result.reason);
     return {
@@ -429,6 +440,10 @@ export class RequestedEmoteProposals {
 
   private static copyImage(image: EmojiImage): EmojiImage {
     return { bytes: image.bytes.slice(), animated: image.animated };
+  }
+
+  private static copySheet(bytes: Uint8Array | undefined): EmojiImage | undefined {
+    return bytes && RequestedEmoteProposals.copyImage({ bytes, animated: false });
   }
 
   private static requireName(emoji: DiscordEmoji, expected: string): void {

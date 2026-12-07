@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { SquareCropWindow, type CropNudge } from "./square-crop-window.ts";
+import { SquareCropWindow } from "./square-crop-window.ts";
 
 describe("SquareCropWindow.over", () => {
   test("a square has nothing to crop", () => {
@@ -59,53 +59,26 @@ describe("SquareCropWindow", () => {
     expect(new SquareCropWindow("vertical", 4, 9).framing).toEqual({ offset: 4 });
   });
 
-  test.each([
-    { axis: "horizontal", offset: 0, expected: ["right"] },
-    { axis: "horizontal", offset: 2, expected: ["left", "right"] },
-    { axis: "horizontal", offset: 4, expected: ["left"] },
-    { axis: "vertical", offset: 0, expected: ["down"] },
-    { axis: "vertical", offset: 2, expected: ["up", "down"] },
-    { axis: "vertical", offset: 4, expected: ["up"] },
-  ] as const)(
-    "a $axis window at $offset of 4 can nudge $expected",
-    ({ axis, offset, expected }) => {
-      expect(new SquareCropWindow(axis, 4, offset).nudges).toEqual(expected);
+  test.each<{ maxOffset: number; offsets: number[] }>([
+    { maxOffset: 1, offsets: [0, 1] },
+    { maxOffset: 2, offsets: [0, 1, 2] },
+    { maxOffset: 3, offsets: [0, 1, 2, 3] },
+    { maxOffset: 4, offsets: [0, 1, 2, 3, 4] },
+    { maxOffset: 101, offsets: [0, 25, 51, 76, 101] },
+  ])("travel $maxOffset has the candidate offsets $offsets", ({ maxOffset, offsets }) => {
+    const candidates = new SquareCropWindow("horizontal", maxOffset, 0).candidates();
+    expect(candidates.map((candidate) => candidate.offset)).toEqual(offsets);
+  });
+
+  test.each(["horizontal", "vertical"] as const)(
+    "%s candidates keep the axis and travel, and ignore the current offset",
+    (axis) => {
+      const candidates = new SquareCropWindow(axis, 8, 5).candidates();
+      expect(candidates).toHaveLength(SquareCropWindow.CANDIDATE_COUNT);
+      for (const candidate of candidates) expect(candidate).toMatchObject({ axis, maxOffset: 8 });
+      expect(candidates.map((candidate) => candidate.framing)).toEqual(
+        [0, 2, 4, 6, 8].map((offset) => ({ offset })),
+      );
     },
   );
-
-  test.each([
-    { maxOffset: 4, offset: 2, right: 3, left: 1 },
-    { maxOffset: 5, offset: 2, right: 4, left: 0 },
-    { maxOffset: 3, offset: 1, right: 2, left: 0 },
-    { maxOffset: 16, offset: 8, right: 12, left: 4 },
-  ])(
-    "a nudge moves ceil(travel / 4): travel $maxOffset from $offset",
-    ({ maxOffset, offset, right, left }) => {
-      const window = new SquareCropWindow("horizontal", maxOffset, offset);
-      expect(window.nudge("right")?.offset).toBe(right);
-      expect(window.nudge("left")?.offset).toBe(left);
-    },
-  );
-
-  test("a nudge stops at the edge instead of overshooting", () => {
-    const window = new SquareCropWindow("vertical", 5, 4);
-    expect(window.nudge("down")).toMatchObject({ offset: 5 });
-    expect(window.nudge("down")?.nudge("down")).toBeUndefined();
-  });
-
-  test.each<[SquareCropWindow, CropNudge]>([
-    [new SquareCropWindow("horizontal", 4, 0), "left"],
-    [new SquareCropWindow("horizontal", 4, 4), "right"],
-    [new SquareCropWindow("horizontal", 4, 2), "up"],
-    [new SquareCropWindow("vertical", 4, 2), "left"],
-    [new SquareCropWindow("vertical", 4, 0), "up"],
-  ])("%o cannot nudge %s", (window, direction) => {
-    expect(window.nudge(direction)).toBeUndefined();
-  });
-
-  test("nudging leaves the original window unchanged", () => {
-    const window = new SquareCropWindow("horizontal", 4, 2);
-    window.nudge("right");
-    expect(window.offset).toBe(2);
-  });
 });

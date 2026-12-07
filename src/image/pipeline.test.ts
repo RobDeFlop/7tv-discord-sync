@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import sharp from "sharp";
 import { SquareCropWindow } from "../domain/index.ts";
 import { ImagePipeline } from "./pipeline.ts";
-import { DiscordPort } from "../ports/index.ts";
+import { DiscordPort, type ImageResult } from "../ports/index.ts";
 import { noOp } from "../testing/fakes.ts";
 
 const LIMIT = DiscordPort.EMOJI_MAX_BYTES;
@@ -348,6 +348,96 @@ describe("ImagePipeline", () => {
       pages: 2,
       width: 16,
       pageHeight: 16,
+    });
+  });
+
+  describe("crop sheet", () => {
+    const sheetWidth = 5 * ImagePipeline.SHEET_TILE_EDGE + 4 * ImagePipeline.SHEET_TILE_GAP;
+
+    const sheetOf = (result: ImageResult) => ("cropSheet" in result ? result.cropSheet : undefined);
+
+    test.each([
+      { orientation: "wide", width: 20, height: 8 },
+      { orientation: "tall", width: 8, height: 20 },
+    ])("a $orientation image returns a PNG sheet of five tiles", async ({ width, height }) => {
+      const input = await sharp(noise(width * height * 3), {
+        raw: { width, height, channels: 3 },
+      })
+        .png()
+        .toBuffer();
+      const result = await new ImagePipeline().prepare(input);
+      if (!result.ok || !result.cropSheet) throw new Error("Expected a crop sheet");
+      expect(await sharp(result.cropSheet).metadata()).toMatchObject({
+        format: "png",
+        width: sheetWidth,
+        height: ImagePipeline.SHEET_TILE_EDGE,
+      });
+    });
+
+    test("tiles show the candidate squares in order", async () => {
+      const width = 12;
+      const height = 4;
+      const pixels = Buffer.alloc(width * height * 3);
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) pixels[(y * width + x) * 3] = x * 20;
+      const input = await sharp(pixels, { raw: { width, height, channels: 3 } })
+        .png()
+        .toBuffer();
+      const result = await new ImagePipeline().prepare(input);
+      if (!result.ok || !result.cropSheet) throw new Error("Expected a crop sheet");
+      const { data, info } = await sharp(result.cropSheet)
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const reds = [0, 1, 2, 3, 4].map((tile) => {
+        const centerX = tile * (ImagePipeline.SHEET_TILE_EDGE + ImagePipeline.SHEET_TILE_GAP) + 48;
+        return data[(48 * info.width + centerX) * info.channels] ?? 0;
+      });
+      expect(reds).toEqual([...reds].sort((a, b) => a - b));
+      expect(new Set(reds).size).toBe(5);
+    });
+
+    test("an oversized image still returns its sheet", async () => {
+      const input = await sharp(noise(20 * 8 * 3), { raw: { width: 20, height: 8, channels: 3 } })
+        .png()
+        .toBuffer();
+      const result = await new ImagePipeline({ maxBytes: 1 }).prepare(input);
+      if (result.ok || result.reason !== "too-large") throw new Error("Expected too-large");
+      expect(result.cropSheet).toBeDefined();
+    });
+
+    test("an animated source uses its first frame", async () => {
+      const frames = 2;
+      const width = 20;
+      const height = 8;
+      const raw = Buffer.concat([
+        Buffer.alloc(width * height * 4, Buffer.from([255, 0, 0, 255])),
+        Buffer.alloc(width * height * 4, Buffer.from([0, 0, 255, 255])),
+      ]);
+      const input = await sharp(raw, {
+        raw: { width, height: height * frames, channels: 4, pageHeight: height },
+      })
+        .webp({ lossless: true, loop: 0, delay: [50, 50] })
+        .toBuffer();
+      const result = await new ImagePipeline().prepare(input);
+      if (!result.ok || !result.cropSheet) throw new Error("Expected a crop sheet");
+      expect(result.image.animated).toBe(true);
+      const { data } = await sharp(result.cropSheet).raw().toBuffer({ resolveWithObject: true });
+      expect([...data.subarray(0, 3)]).toEqual([255, 0, 0]);
+    });
+
+    test("square art and a chosen framing return no sheet", async () => {
+      const square = await staticFixture(16, "png");
+      const squareResult = await new ImagePipeline().prepare(square);
+      expect(squareResult.ok).toBe(true);
+      expect(sheetOf(squareResult)).toBeUndefined();
+      const wide = await sharp(noise(20 * 8 * 3), { raw: { width: 20, height: 8, channels: 3 } })
+        .png()
+        .toBuffer();
+      for (const framing of ["square-crop", { offset: 4 }] as const) {
+        const result = await new ImagePipeline().prepare(wide, framing);
+        expect(result.ok).toBe(true);
+        expect(sheetOf(result)).toBeUndefined();
+      }
     });
   });
 

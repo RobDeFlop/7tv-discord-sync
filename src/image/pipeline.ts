@@ -25,6 +25,10 @@ export class ImagePipeline {
   private static readonly COLOURS = [256, 128, 64, 32];
   /** Dropping more than three frames in four makes an animation unreadable. */
   private static readonly MAX_FRAME_STEP = 4;
+  /** Each crop candidate on the crop sheet is drawn this many pixels square. */
+  public static readonly SHEET_TILE_EDGE = 96;
+  /** Transparent pixels between sheet tiles, so neighbouring candidates read as separate. */
+  public static readonly SHEET_TILE_GAP = 8;
   /** Applied to frames whose source names no delay. */
   private static readonly DEFAULT_FRAME_DELAY_MS = 100;
 
@@ -60,14 +64,25 @@ export class ImagePipeline {
           }
         : (bounds ?? undefined);
       const longest = squareCrop ? side : Math.max(width, height);
+      operation = "render_crop_sheet";
+      const cropSheet =
+        framing === "full-frame" && cropWindow
+          ? await this.renderCropSheet(input, bounds, cropWindow, side)
+          : undefined;
       operation = animated ? "encode_gif" : "encode_png";
       const bytes = animated
         ? await this.shrinkAnimated(input, meta, crop, longest, Boolean(squareCrop))
         : await this.shrinkStatic(input, crop, longest);
       if (bytes && bytes.length < this.maxBytes)
-        return { ok: true, image: { bytes, animated }, cropWindow };
+        return { ok: true, image: { bytes, animated }, cropWindow, cropSheet };
       if (bytes)
-        return { ok: false, reason: "too-large", previewImage: { bytes, animated }, cropWindow };
+        return {
+          ok: false,
+          reason: "too-large",
+          previewImage: { bytes, animated },
+          cropWindow,
+          cropSheet,
+        };
 
       operation = "encode_preview";
       const preview = await this.openFrame(input, crop)
@@ -82,6 +97,7 @@ export class ImagePipeline {
         reason: "too-large",
         previewImage: { bytes: preview, animated: false },
         cropWindow,
+        cropSheet,
       };
     } catch (error) {
       logger.write(
@@ -90,6 +106,43 @@ export class ImagePipeline {
       );
       return { ok: false, reason: "unavailable" };
     }
+  }
+
+  /** The first frame of every candidate square, left to right, as one PNG. */
+  private async renderCropSheet(
+    input: Uint8Array,
+    bounds: Region | null | undefined,
+    cropWindow: SquareCropWindow,
+    side: number,
+  ): Promise<Uint8Array> {
+    const edge = ImagePipeline.SHEET_TILE_EDGE;
+    const candidates = cropWindow.candidates();
+    const tiles = await Promise.all(
+      candidates.map(async (candidate, index) => ({
+        input: await this.openFrame(input, {
+          left: (bounds?.left ?? 0) + (candidate.axis === "horizontal" ? candidate.offset : 0),
+          top: (bounds?.top ?? 0) + (candidate.axis === "vertical" ? candidate.offset : 0),
+          width: side,
+          height: side,
+        })
+          .resize(edge, edge)
+          .png()
+          .toBuffer(),
+        left: index * (edge + ImagePipeline.SHEET_TILE_GAP),
+        top: 0,
+      })),
+    );
+    return sharp({
+      create: {
+        width: candidates.length * edge + (candidates.length - 1) * ImagePipeline.SHEET_TILE_GAP,
+        height: edge,
+        channels: 4,
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      },
+    })
+      .composite(tiles)
+      .png()
+      .toBuffer();
   }
 
   private async transparentBorderCrop(

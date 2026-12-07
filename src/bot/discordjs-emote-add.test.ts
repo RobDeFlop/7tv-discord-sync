@@ -1,6 +1,7 @@
 import { expect, mock, test } from "bun:test";
 import {
   ActionRowBuilder,
+  type APISelectMenuOption,
   ComponentType,
   PermissionsBitField,
   PermissionFlagsBits,
@@ -16,6 +17,8 @@ import { DiscordJsEmoteAddInteraction } from "./discordjs-emote-add.ts";
 import type { EmoteAddButtonKind } from "./emote-add-interaction.ts";
 import { defined } from "../testing/assert.ts";
 import { noOp } from "../testing/fakes.ts";
+
+const sheet = { bytes: new Uint8Array([8, 9]), animated: false };
 
 const preview = {
   kind: "ready",
@@ -93,20 +96,9 @@ test.each([true, false])(
 test("button IDs route only known preview actions", () => {
   const route = (customId: string) =>
     DiscordJsEmoteAddInteraction.from({ customId, isButton: () => true } as unknown as Interaction);
-  const kinds: EmoteAddButtonKind[] = [
-    "replace",
-    "add",
-    "name",
-    "cancel",
-    "square-crop",
-    "full-frame",
-    "nudge-left",
-    "nudge-right",
-    "nudge-up",
-    "nudge-down",
-  ];
+  const kinds: EmoteAddButtonKind[] = ["replace", "add", "name", "cancel"];
   expect(kinds.map((kind) => route(`emote-add:p1:${kind}`)?.action.kind)).toEqual(kinds);
-  for (const kind of ["submit", "constructor", "toString", "bogus", ""])
+  for (const kind of ["submit", "frame", "constructor", "toString", "bogus", ""])
     expect(route(`emote-add:p1:${kind}`)).toBeNull();
   expect(route("emote-add:p1")).toBeNull();
 });
@@ -116,7 +108,7 @@ test("a cropped Managed Emote requires an explicit replacement button, not Add o
     {
       ...preview,
       replacementLabel: "Delete and replace WOAH",
-      framingToggle: "full-frame",
+      crop: { sheet, axis: "horizontal", choices: 5, selected: "full-frame" },
     },
     true,
   );
@@ -124,7 +116,6 @@ test("a cropped Managed Emote requires an explicit replacement button, not Add o
   if (!(row instanceof ActionRowBuilder)) throw new Error("Missing replacement buttons");
   expect(row.toJSON().components).toMatchObject([
     { label: "Delete and replace WOAH", custom_id: "emote-add:preview-id:replace" },
-    { label: "Keep full frame" },
     { label: "Cancel" },
   ]);
 });
@@ -157,32 +148,126 @@ test("an oversized preview renders its image and explanation without confirmatio
   });
 });
 
-test("framing edits replace the private attachment and controls, including when a crop is oversized", async () => {
-  const original = DiscordJsEmoteAddInteraction.previewReply(
-    { ...preview, framingToggle: "square-crop" },
-    false,
-  );
-  expect(original.files).toEqual([
-    { name: "preview.gif", attachment: Buffer.from(preview.image.bytes) },
-  ]);
-  const row = original.components?.[0];
-  if (!(row instanceof ActionRowBuilder)) throw new Error("Expected emote preview buttons");
-  const button = row
-    .toJSON()
-    .components.find((component) => "label" in component && component.label === "Crop to square");
-  const editReply = mock(async (_options: InteractionEditReplyOptions) => noOp());
+function selectOf(reply: ReturnType<typeof DiscordJsEmoteAddInteraction.previewReply>) {
+  const row = reply.components?.[1];
+  if (!(row instanceof ActionRowBuilder)) throw new Error("Expected the crop select row");
+  const [select] = row.toJSON().components;
+  if (select?.type !== ComponentType.StringSelect || !("options" in select))
+    throw new Error("Expected a crop select");
+  const options: APISelectMenuOption[] = select.options;
+  return { custom_id: select.custom_id, options };
+}
+
+function selection(values: string[], customId = "emote-add:preview-id:frame") {
   const update = mock(async (_options: InteractionEditReplyOptions) => noOp());
-  const toggle = DiscordJsEmoteAddInteraction.from({
-    isButton: () => true,
-    customId: button && "custom_id" in button ? button.custom_id : undefined,
+  const editReply = mock(async (_options: InteractionEditReplyOptions) => noOp());
+  const interaction = DiscordJsEmoteAddInteraction.from({
+    customId,
+    values,
+    isButton: () => false,
+    isStringSelectMenu: () => true,
+    isModalSubmit: () => false,
     appPermissions: new PermissionsBitField(PermissionFlagsBits.EmbedLinks),
     update,
     editReply,
   } as unknown as Interaction);
-  expect(toggle?.action.kind).toBe("square-crop");
-  await toggle?.showPreviewUpdating();
+  return { interaction, update, editReply };
+}
+
+test.each([
+  { axis: "horizontal", labels: ["1 · left edge", "2", "3 · center", "4", "5 · right edge"] },
+  { axis: "vertical", labels: ["1 · top edge", "2", "3 · center", "4", "5 · bottom edge"] },
+] as const)(
+  "a $axis crop select names its positions and marks the current one",
+  ({ axis, labels }) => {
+    const reply = DiscordJsEmoteAddInteraction.previewReply(
+      { ...preview, crop: { sheet, axis, choices: 5, selected: 3 } },
+      true,
+    );
+    const select = selectOf(reply);
+    expect(select.custom_id).toBe("emote-add:preview-id:frame");
+    expect(select.options.map((option) => option.label)).toEqual(["Full frame", ...labels]);
+    expect(select.options.map((option) => option.value)).toEqual([
+      "full-frame",
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+    ]);
+    expect(select.options.filter((option) => option.default).map((option) => option.label)).toEqual(
+      ["4"],
+    );
+  },
+);
+
+test("a short travel numbers fewer positions, with edges at both ends", () => {
+  const reply = DiscordJsEmoteAddInteraction.previewReply(
+    { ...preview, crop: { sheet, axis: "horizontal", choices: 3, selected: "full-frame" } },
+    true,
+  );
+  const select = selectOf(reply);
+  expect(select.options.map((option) => option.label)).toEqual([
+    "Full frame",
+    "1 · left edge",
+    "2",
+    "3 · right edge",
+  ]);
+  expect(select.options.find((option) => option.default)?.value).toBe("full-frame");
+});
+
+test.each([true, false])(
+  "a croppable preview attaches the sheet and shows it as a second embed only with Embed Links (%s)",
+  (hasEmbedLinks) => {
+    const reply = DiscordJsEmoteAddInteraction.previewReply(
+      { ...preview, crop: { sheet, axis: "horizontal", choices: 5, selected: "full-frame" } },
+      hasEmbedLinks,
+    );
+    expect(reply.files).toEqual([
+      { name: "preview.gif", attachment: Buffer.from(preview.image.bytes) },
+      { name: "crop-sheet.png", attachment: Buffer.from(sheet.bytes) },
+    ]);
+    if (hasEmbedLinks) {
+      expect(reply.embeds).toHaveLength(2);
+      expect(reply.embeds?.[1]).toMatchObject({ image: { url: "attachment://crop-sheet.png" } });
+    } else {
+      expect(reply.embeds).toBeUndefined();
+    }
+  },
+);
+
+test("a preview that cannot be cropped has one embed, one file and no select", () => {
+  const reply = DiscordJsEmoteAddInteraction.previewReply(preview, true);
+  expect(reply.embeds).toHaveLength(1);
+  expect(reply.files).toHaveLength(1);
+  expect(reply.components).toHaveLength(1);
+});
+
+test.each([
+  { values: ["full-frame"], choice: "full-frame" },
+  { values: ["0"], choice: 0 },
+  { values: ["4"], choice: 4 },
+] as const)("the select value $values becomes the frame action", ({ values, choice }) => {
+  expect(selection([...values]).interaction?.action).toEqual({ kind: "frame", choice });
+});
+
+test.each([["5"], ["-1"], ["1.5"], ["abc"], [""], ["constructor"], []])(
+  "the select value %p is not a crop position",
+  (...values) => {
+    expect(selection(values.flat()).interaction).toBeNull();
+  },
+);
+
+test("a select with another kind of custom ID is not a preview action", () => {
+  expect(selection(["0"], "emote-add:preview-id:add").interaction).toBeNull();
+  expect(selection(["0"], "other:preview-id:frame").interaction).toBeNull();
+});
+
+test("a pick edits the same private reply with the new preview, sheet and controls", async () => {
+  const { interaction, update, editReply } = selection(["2"]);
+  await interaction?.showPreviewUpdating();
   const cropped = { bytes: new Uint8Array([4, 5]), animated: true };
-  await toggle?.updatePreview({
+  await interaction?.updatePreview({
     kind: "emote-add-preview",
     preview: {
       kind: "blocked",
@@ -190,7 +275,7 @@ test("framing edits replace the private attachment and controls, including when 
       emoteUrl: preview.emoteUrl,
       originalName: preview.originalName,
       image: cropped,
-      framingToggle: "full-frame",
+      crop: { sheet, axis: "horizontal", choices: 5, selected: 2 },
       importError: "This image cannot be imported.",
     },
   });
@@ -198,13 +283,20 @@ test("framing edits replace the private attachment and controls, including when 
   const edited = editReply.mock.calls[0]?.[0];
   expect(edited?.content).toBe("");
   expect(edited?.attachments).toEqual([]);
-  expect(edited?.files).toEqual([{ name: "preview.gif", attachment: Buffer.from(cropped.bytes) }]);
+  expect(edited?.files).toEqual([
+    { name: "preview.gif", attachment: Buffer.from(cropped.bytes) },
+    { name: "crop-sheet.png", attachment: Buffer.from(sheet.bytes) },
+  ]);
   const controls = edited?.components?.[0];
   if (!(controls instanceof ActionRowBuilder)) throw new Error("Expected blocked preview controls");
   expect(controls.toJSON().components).toMatchObject([
-    { label: "Keep full frame", custom_id: "emote-add:new-preview-id:full-frame" },
     { label: "Cancel", custom_id: "emote-add:new-preview-id:cancel" },
   ]);
+  const row = edited?.components?.[1];
+  if (!(row instanceof ActionRowBuilder)) throw new Error("Expected the crop select");
+  expect(row.toJSON().components[0]).toMatchObject({
+    custom_id: "emote-add:new-preview-id:frame",
+  });
 });
 
 test("the Choose name button opens a prefilled modal, and its submission routes to the same preview", async () => {
@@ -246,31 +338,3 @@ test("the Choose name button opens a prefilled modal, and its submission routes 
   await submission?.reply(expired);
   expect(reply).toHaveBeenCalledWith({ embeds: [expired], flags: MessageFlags.Ephemeral });
 });
-
-test.each([
-  { nudges: ["nudge-left", "nudge-right"], labels: ["Nudge left", "Nudge right"] },
-  { nudges: ["nudge-up", "nudge-down"], labels: ["Nudge up", "Nudge down"] },
-] as const)(
-  "square-crop previews route the directional controls in their own button row: $labels",
-  ({ nudges, labels }) => {
-    const { components, files } = DiscordJsEmoteAddInteraction.previewReply(
-      { ...preview, framingToggle: "full-frame", nudges },
-      false,
-    );
-    expect(files).toEqual([{ name: "preview.gif", attachment: Buffer.from(preview.image.bytes) }]);
-    expect(components).toHaveLength(2);
-    const row = components?.[1];
-    if (!(row instanceof ActionRowBuilder)) throw new Error("Expected a nudge row");
-    const buttons = row.toJSON().components;
-    expect(buttons).toMatchObject(labels.map((label) => ({ label })));
-    expect(
-      buttons.map(
-        (button) =>
-          DiscordJsEmoteAddInteraction.from({
-            customId: "custom_id" in button ? button.custom_id : undefined,
-            isButton: () => true,
-          } as unknown as Interaction)?.action.kind,
-      ),
-    ).toEqual([...nudges]);
-  },
-);

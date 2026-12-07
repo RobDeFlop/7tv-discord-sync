@@ -438,6 +438,7 @@ describe("Requested Emote proposal and confirmation", () => {
     const preview = await prepare();
     expect(preview.previewImage).toEqual(original);
     expect(preview.cropWindow).toEqual(cropWindow);
+    expect(preview.cropSheet).toBeDefined();
     const result = await core.addEmote(S, preview);
     expect(result.feedback[0]?.text).toBe("AA is now a Requested Emote.");
     expect(discord.emojis(S)).toEqual([existing]);

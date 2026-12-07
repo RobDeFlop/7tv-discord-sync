@@ -1,15 +1,24 @@
 import type { APIEmbed } from "discord.js";
 import type { EmojiImage, ServerId } from "../domain/index.ts";
 
-export type EmoteFramingToggle = "square-crop" | "full-frame";
-export type EmoteNudge = "nudge-left" | "nudge-right" | "nudge-up" | "nudge-down";
+/** A full-frame preview, or the zero-based position of a candidate square along the long axis. */
+export type EmoteFrameChoice = "full-frame" | number;
+
+/** The crop sheet and the select that picks from it; shown only for artwork that can be cropped. */
+export interface EmoteCropControls {
+  sheet: EmojiImage;
+  axis: "horizontal" | "vertical";
+  /** How many candidates the sheet shows, which is how many numbered select options exist. */
+  choices: number;
+  /** Undefined when the shown crop sits between candidates. */
+  selected?: EmoteFrameChoice;
+}
 
 interface EmoteAddPreviewBase {
   emoteUrl: string;
   originalName: string;
   image: EmojiImage;
-  framingToggle?: EmoteFramingToggle;
-  nudges?: readonly EmoteNudge[];
+  crop?: EmoteCropControls;
 }
 
 /** What the admin sees: `ready` can be confirmed, `blocked` only shows why the image cannot be imported. */

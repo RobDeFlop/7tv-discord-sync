@@ -70,6 +70,15 @@ export interface SevenTvAdapterOptions {
 /** Sets and users it has looked up are watched for changes while at least one listener exists. */
 export class SevenTvAdapter extends SevenTvPort {
   private readonly http: typeof fetch;
+  /** The previews that pick a crop re-render one emote many times, so a few sources stay in memory. */
+  private static readonly SOURCE_CACHE_ENTRIES = 16;
+  /** Five minutes, the lifetime of an /emote add preview, after which nobody can pick a crop. */
+  private static readonly SOURCE_CACHE_TTL_MS = 300_000;
+
+  private readonly sourceCache = new Map<
+    SevenTvEmoteId,
+    { bytes: Uint8Array; expiresAt: number }
+  >();
   private readonly watchedSets = new Map<SevenTvSetId, string>();
   private readonly watchedUsers = new Map<SevenTvUserId, string | null | undefined>();
   private events: EventApiClient | null = null;
@@ -194,6 +203,8 @@ export class SevenTvAdapter extends SevenTvPort {
   }
 
   public async downloadImage(id: SevenTvEmoteId, framing?: EmoteFraming): Promise<ImageResult> {
+    const cached = this.cachedSource(id);
+    if (cached) return this.prepareImage(id, cached, framing);
     let emote: ApiEmote | null;
     try {
       emote = await this.getJson(`${API}/emotes/${id}`, (value) => isApiEmote(value));
@@ -205,7 +216,7 @@ export class SevenTvAdapter extends SevenTvPort {
     const url = sourceUrl(emote);
     if (!url)
       return SevenTvAdapter.imageUnavailable(id, "select_source", "reason=no_supported_file");
-    let operation = "download_cdn";
+    let bytes: Uint8Array;
     try {
       const res = await this.http(url, { redirect: "error" });
       if (!res.ok) {
@@ -213,19 +224,51 @@ export class SevenTvAdapter extends SevenTvPort {
           res.status === constants.HTTP_STATUS_REQUEST_TIMEOUT ||
           res.status === constants.HTTP_STATUS_TOO_MANY_REQUESTS ||
           res.status >= constants.HTTP_STATUS_INTERNAL_SERVER_ERROR;
-        return SevenTvAdapter.imageUnavailable(id, operation, `status=${res.status}`, retryable);
+        return SevenTvAdapter.imageUnavailable(
+          id,
+          "download_cdn",
+          `status=${res.status}`,
+          retryable,
+        );
       }
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      operation = "prepare_image";
+      bytes = new Uint8Array(await res.arrayBuffer());
+    } catch (error) {
+      return SevenTvAdapter.imageUnavailable(id, "download_cdn", Logger.failure(error), true);
+    }
+    this.cacheSource(id, bytes);
+    return this.prepareImage(id, bytes, framing);
+  }
+
+  private async prepareImage(
+    id: SevenTvEmoteId,
+    bytes: Uint8Array,
+    framing?: EmoteFraming,
+  ): Promise<ImageResult> {
+    try {
       return await this.imagePipeline.prepare(bytes, framing);
     } catch (error) {
-      return SevenTvAdapter.imageUnavailable(
-        id,
-        operation,
-        Logger.failure(error),
-        operation === "download_cdn",
-      );
+      return SevenTvAdapter.imageUnavailable(id, "prepare_image", Logger.failure(error));
     }
+  }
+
+  private cachedSource(id: SevenTvEmoteId): Uint8Array | undefined {
+    const entry = this.sourceCache.get(id);
+    if (!entry) return undefined;
+    if (entry.expiresAt > Date.now()) return entry.bytes;
+    this.sourceCache.delete(id);
+    return undefined;
+  }
+
+  private cacheSource(id: SevenTvEmoteId, bytes: Uint8Array): void {
+    const now = Date.now();
+    for (const [key, entry] of this.sourceCache)
+      if (entry.expiresAt <= now) this.sourceCache.delete(key);
+    this.sourceCache.delete(id);
+    // Map iteration follows insertion order, so the first key is the oldest entry.
+    const oldest = this.sourceCache.keys().next().value;
+    if (this.sourceCache.size >= SevenTvAdapter.SOURCE_CACHE_ENTRIES && oldest !== undefined)
+      this.sourceCache.delete(oldest);
+    this.sourceCache.set(id, { bytes, expiresAt: now + SevenTvAdapter.SOURCE_CACHE_TTL_MS });
   }
 
   private static imageUnavailable(

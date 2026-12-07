@@ -2,7 +2,6 @@ import type { APIEmbed } from "discord.js";
 import type { RequestedEmoteProposal, SyncCore } from "../core/index.ts";
 import {
   isValidEmoteName,
-  type CropNudge,
   type EmoteFraming,
   type FeedbackMessage,
   type ServerId,
@@ -12,12 +11,7 @@ import { embedCard } from "./embed-style.ts";
 import { FeedbackRouter } from "./feedback-router.ts";
 import { logger, Logger, LogLevel } from "../logger.ts";
 import { DiscordPort } from "../ports/index.ts";
-import type {
-  EmoteAddPreview,
-  EmoteFramingToggle,
-  EmoteNudge,
-  SlashReply,
-} from "./slash-request.ts";
+import type { EmoteAddPreview, EmoteFrameChoice, SlashReply } from "./slash-request.ts";
 
 type PreviewableProposal = Exclude<RequestedEmoteProposal, { kind: "refused" }>;
 
@@ -39,13 +33,6 @@ interface PendingEmoteAdd {
 export class EmoteAddPreviews {
   /** Five minutes: an unanswered preview then releases the images it holds. */
   private static readonly PREVIEW_TTL_MS = 300_000;
-  /** Window directions and their buttons, looked up both ways. */
-  private static readonly NUDGES: readonly (readonly [CropNudge, EmoteNudge])[] = [
-    ["left", "nudge-left"],
-    ["right", "nudge-right"],
-    ["up", "nudge-up"],
-    ["down", "nudge-down"],
-  ];
   private readonly pending = new Map<string, PendingEmoteAdd>();
 
   public constructor(private readonly core: Pick<SyncCore, "addEmote" | "prepareEmoteCrop">) {}
@@ -89,36 +76,14 @@ export class EmoteAddPreviews {
 
     const { action } = request;
     const { proposal, session } = pending;
-    switch (action.kind) {
-      case "square-crop":
-      case "full-frame":
-        if (
-          !session.fullFrame.cropWindow ||
-          (action.kind === "square-crop") !== (pending.framing === "full-frame")
-        ) {
-          return request.reply(EmoteAddPreviews.inactive());
-        }
-        this.claim(previewId, pending);
-        return this.changeFraming(request, session, action.kind);
-      case "nudge-left":
-      case "nudge-right":
-      case "nudge-up":
-      case "nudge-down": {
-        const button = action.kind;
-        const direction = EmoteAddPreviews.NUDGES.find(
-          ([, candidate]) => candidate === button,
-        )?.[0];
-        const nudged =
-          pending.framing === "full-frame" || !direction
-            ? undefined
-            : proposal.cropWindow?.nudge(direction);
-        if (!nudged) return request.reply(EmoteAddPreviews.inactive());
-        this.claim(previewId, pending);
-        return this.changeFraming(request, session, nudged.framing);
-      }
-      default:
-        // The remaining actions are handled below.
-        break;
+    if (action.kind === "frame") {
+      const candidates = session.fullFrame.cropWindow?.candidates();
+      const framing =
+        action.choice === "full-frame" ? action.choice : candidates?.[action.choice]?.framing;
+      if (!framing || action.choice === EmoteAddPreviews.selection(proposal, pending.framing))
+        return request.reply(EmoteAddPreviews.inactive());
+      this.claim(previewId, pending);
+      return this.changeFraming(request, session, framing);
     }
     if (action.kind === "cancel") {
       this.claim(previewId, pending);
@@ -237,31 +202,28 @@ export class EmoteAddPreviews {
     framing: EmoteFraming,
   ): EmoteAddPreview {
     const { emote, previewImage: image } = proposal;
-    const framingToggle: EmoteFramingToggle | undefined = session.fullFrame.cropWindow
-      ? framing === "full-frame"
-        ? "square-crop"
-        : "full-frame"
-      : undefined;
-    const nudges =
-      framing === "full-frame"
-        ? undefined
-        : (proposal.cropWindow?.nudges.flatMap((direction) =>
-            EmoteAddPreviews.NUDGES.filter(([candidate]) => candidate === direction).map(
-              ([, button]) => button,
-            ),
-          ) ?? []);
+    const { cropWindow } = session.fullFrame;
+    const sheet = session.fullFrame.cropSheet;
+    const crop =
+      cropWindow && sheet
+        ? {
+            sheet,
+            axis: cropWindow.axis,
+            choices: cropWindow.candidates().length,
+            selected: EmoteAddPreviews.selection(proposal, framing),
+          }
+        : undefined;
     const preview = {
       emoteUrl: `https://7tv.app/emotes/${emote.id}`,
       originalName: emote.name,
       image,
-      framingToggle,
-      nudges,
+      crop,
     };
     if (proposal.kind === "not-importable") {
       return {
         ...preview,
         kind: "blocked",
-        id: framingToggle ? crypto.randomUUID() : undefined,
+        id: crop ? crypto.randomUUID() : undefined,
         importError: `This image cannot be imported: it exceeds Discord's ${DiscordPort.EMOJI_MAX_KB} KB emoji limit after conversion.`,
       };
     }
@@ -291,6 +253,17 @@ export class EmoteAddPreviews {
     const timer = setTimeout(() => this.pending.delete(id), remaining);
     timer.unref();
     this.pending.set(id, { session, proposal, framing, timer });
+  }
+
+  /** The select option showing the displayed image, or undefined when its offset matches no candidate. */
+  private static selection(
+    proposal: PreviewableProposal,
+    framing: EmoteFraming,
+  ): EmoteFrameChoice | undefined {
+    if (framing === "full-frame") return "full-frame";
+    const shown = proposal.cropWindow;
+    const index = shown?.candidates().findIndex((candidate) => candidate.offset === shown.offset);
+    return index === undefined || index < 0 ? undefined : index;
   }
 
   /** Only one action may consume a displayed revision. New controls activate only after its edit completes. */
