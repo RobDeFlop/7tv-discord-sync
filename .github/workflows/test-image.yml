@@ -30,7 +30,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Test release tag policy without uploading
@@ -73,7 +73,7 @@ jobs:
       - name: Save the tested image for publication
         if: github.event_name == 'push'
         run: docker save -o "$RUNNER_TEMP/bot.tar" bot:test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:
           name: tested-bot
@@ -91,7 +91,7 @@ jobs:
     env:
       RELEASE_TAGS: ${{ needs.test-image.outputs.release-tags }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: tested-bot
           path: ${{ runner.temp }}
