@@ -11,10 +11,25 @@ import type {
   TrendingPeriod,
 } from "../domain/index.ts";
 
+/**
+ * `cropSheet` shows every crop candidate: a GIF for an animated source, a PNG otherwise. It is present only when the caller asks for it,
+ * the full frame is requested and the artwork is not square.
+ */
 export type ImageResult =
-  | { ok: true; image: EmojiImage; cropWindow?: SquareCropWindow }
-  | { ok: false; reason: "too-large"; previewImage: EmojiImage; cropWindow?: SquareCropWindow }
+  | { ok: true; image: EmojiImage; cropWindow?: SquareCropWindow; cropSheet?: EmojiImage }
+  | {
+      ok: false;
+      reason: "too-large";
+      previewImage: EmojiImage;
+      cropWindow?: SquareCropWindow;
+      cropSheet?: EmojiImage;
+    }
   | { ok: false; reason: "unavailable" | "retryable" };
+
+export interface ImageOptions {
+  /** Render the crop sheet. Only an admin preview shows it, so sync leaves this off to save the work. */
+  readonly cropSheet?: boolean;
+}
 
 export type SevenTvChange =
   | { type: "set-changed"; setId: SevenTvSetId }
@@ -39,7 +54,11 @@ export abstract class SevenTvPort {
    * includes a preview image that must not be used as a replacement upload.
    * A retryable failure is not a verdict on the image and may succeed in a later run.
    */
-  public abstract downloadImage(id: SevenTvEmoteId, framing?: EmoteFraming): Promise<ImageResult>;
+  public abstract downloadImage(
+    id: SevenTvEmoteId,
+    framing?: EmoteFraming,
+    options?: ImageOptions,
+  ): Promise<ImageResult>;
 
   /** Returns an unsubscribe function. */
   public subscribe(listener: SevenTvListener): () => void {

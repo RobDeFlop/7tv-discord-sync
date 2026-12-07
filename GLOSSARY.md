@@ -32,7 +32,7 @@ What the admin gets if they confirm a Requested Emote preview: an upload, a prom
 _Avoid_: Prepared emote, preparation
 
 **Square crop**:
-A square window over a non-square Requested Emote's visible artwork that an admin can nudge along the long axis. The chosen offset is the saved framing; without it the emote keeps its full frame.
+A square window over a non-square Requested Emote's visible artwork that an admin picks from five positions along the long axis. The chosen offset is the saved framing; without it the emote keeps its full frame.
 _Avoid_: Crop mode, Thumbnail crop
 
 **Trending Fill**:

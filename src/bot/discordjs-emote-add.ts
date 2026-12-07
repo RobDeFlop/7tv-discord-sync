@@ -8,6 +8,7 @@ import {
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
+  StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
   escapeMarkdown,
@@ -15,16 +16,22 @@ import {
   type Interaction,
   type InteractionReplyOptions,
   type ModalSubmitInteraction,
+  type StringSelectMenuInteraction,
 } from "discord.js";
 import { DetailedSlashReply } from "./detailed-slash-reply.ts";
 import { embedCard } from "./embed-style.ts";
-import type { ServerId } from "../domain/index.ts";
+import { SquareCropWindow, type ServerId } from "../domain/index.ts";
 import {
   EmoteAddInteraction,
   type EmoteAddAction,
   type EmoteAddButtonKind,
 } from "./emote-add-interaction.ts";
-import type { EmoteAddPreview, EmoteNudge, SlashReply } from "./slash-request.ts";
+import type {
+  EmoteAddPreview,
+  EmoteCropControls,
+  EmoteFrameChoice,
+  SlashReply,
+} from "./slash-request.ts";
 
 type ReplyOptions = Pick<
   InteractionReplyOptions,
@@ -40,22 +47,14 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     add: true,
     name: true,
     cancel: true,
-    "square-crop": true,
-    "full-frame": true,
-    "nudge-left": true,
-    "nudge-right": true,
-    "nudge-up": true,
-    "nudge-down": true,
   };
-  private static readonly NUDGE_LABELS: Record<EmoteNudge, string> = {
-    "nudge-left": "Nudge left",
-    "nudge-right": "Nudge right",
-    "nudge-up": "Nudge up",
-    "nudge-down": "Nudge down",
-  };
+  private static readonly FULL_FRAME_VALUE = "full-frame";
 
   private constructor(
-    private readonly interaction: ButtonInteraction | ModalSubmitInteraction,
+    private readonly interaction:
+      | ButtonInteraction
+      | StringSelectMenuInteraction
+      | ModalSubmitInteraction,
     public readonly previewId: string,
     public readonly action: EmoteAddAction,
   ) {
@@ -64,13 +63,21 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
 
   public static from(interaction: Interaction): DiscordJsEmoteAddInteraction | null {
     const button = interaction.isButton();
-    if (!button && !interaction.isModalSubmit()) return null;
+    const modal = !button && interaction.isModalSubmit();
+    const select = !button && !modal && interaction.isStringSelectMenu();
+    if (!button && !modal && !select) return null;
     const [prefix, id, kind] = interaction.customId.split(":");
     if (prefix !== DiscordJsEmoteAddInteraction.PREFIX || !id) return null;
     if (button && DiscordJsEmoteAddInteraction.isButtonKind(kind)) {
       return new DiscordJsEmoteAddInteraction(interaction, id, { kind });
     }
-    if (!button && kind === "submit") {
+    if (select && kind === "frame") {
+      const choice = DiscordJsEmoteAddInteraction.parseChoice(interaction.values[0]);
+      return choice === null
+        ? null
+        : new DiscordJsEmoteAddInteraction(interaction, id, { kind, choice });
+    }
+    if (modal && kind === "submit") {
       const name = interaction.fields.getTextInputValue(DiscordJsEmoteAddInteraction.NAME_INPUT);
       return new DiscordJsEmoteAddInteraction(interaction, id, { kind, name });
     }
@@ -92,7 +99,9 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   }
 
   public static previewReply(preview: EmoteAddPreview, hasEmbedLinks: boolean): ReplyOptions {
+    const { crop } = preview;
     const filename = preview.image.animated ? "preview.gif" : "preview.png";
+    const sheetFilename = crop?.sheet?.animated ? "crop-sheet.gif" : "crop-sheet.png";
     const blocked = preview.kind === "blocked";
     const fields: APIEmbedField[] = [
       { name: "Original 7TV name", value: escapeMarkdown(preview.originalName), inline: true },
@@ -117,10 +126,28 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     });
     const reply = {
       ...new DetailedSlashReply(embed).render(hasEmbedLinks),
-      ...(hasEmbedLinks || preview.framingToggle
+      ...(hasEmbedLinks && crop?.sheet
+        ? {
+            embeds: [
+              embed,
+              embedCard({
+                tone: "neutral",
+                title: "Crop positions",
+                description: `Crops 1 to ${crop.choices}, from left to right.`,
+                image: { url: `attachment://${sheetFilename}` },
+              }),
+            ],
+          }
+        : {}),
+      ...(hasEmbedLinks || crop
         ? { files: [{ attachment: Buffer.from(preview.image.bytes), name: filename }] }
         : {}),
     };
+    if (crop?.sheet)
+      reply.files?.push({
+        attachment: Buffer.from(crop.sheet.bytes),
+        name: sheetFilename,
+      });
     const { id } = preview;
     if (!id) return reply;
     const buttons = new ActionRowBuilder<ButtonBuilder>();
@@ -142,32 +169,54 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
           .setLabel("Choose name")
           .setStyle(ButtonStyle.Secondary),
       );
-    if (preview.framingToggle)
-      buttons.addComponents(
-        new ButtonBuilder()
-          .setCustomId(DiscordJsEmoteAddInteraction.customId(id, preview.framingToggle))
-          .setLabel(preview.framingToggle === "square-crop" ? "Crop to square" : "Keep full frame")
-          .setStyle(ButtonStyle.Secondary),
-      );
     buttons.addComponents(
       new ButtonBuilder()
         .setCustomId(DiscordJsEmoteAddInteraction.customId(id, "cancel"))
         .setLabel("Cancel")
         .setStyle(ButtonStyle.Secondary),
     );
-    const components = [buttons];
-    if (preview.nudges?.length)
+    const components: ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder>[] = [buttons];
+    if (crop)
       components.push(
-        new ActionRowBuilder<ButtonBuilder>().addComponents(
-          preview.nudges.map((kind) =>
-            new ButtonBuilder()
-              .setCustomId(DiscordJsEmoteAddInteraction.customId(id, kind))
-              .setLabel(DiscordJsEmoteAddInteraction.NUDGE_LABELS[kind])
-              .setStyle(ButtonStyle.Secondary),
-          ),
+        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+          DiscordJsEmoteAddInteraction.cropSelect(id, crop),
         ),
       );
     return { ...reply, components };
+  }
+
+  private static cropSelect(id: string, crop: EmoteCropControls): StringSelectMenuBuilder {
+    const [first, last] = crop.axis === "horizontal" ? ["left", "right"] : ["top", "bottom"];
+    const labels = Array.from({ length: crop.choices }, (_, index) => {
+      const number = index + 1;
+      if (index === 0) return `${number} · ${first} edge`;
+      if (index === crop.choices - 1) return `${number} · ${last} edge`;
+      return crop.choices === SquareCropWindow.CANDIDATE_COUNT &&
+        index === Math.floor(crop.choices / 2)
+        ? `${number} · center`
+        : `${number}`;
+    });
+    const choices: [EmoteFrameChoice, string][] = [
+      ["full-frame", "Full frame"],
+      ...labels.map((label, index): [EmoteFrameChoice, string] => [index, label]),
+    ];
+    return new StringSelectMenuBuilder()
+      .setCustomId(DiscordJsEmoteAddInteraction.customId(id, "frame"))
+      .setPlaceholder("Choose a crop")
+      .addOptions(
+        choices.map(([choice, label]) => ({
+          label,
+          value: String(choice),
+          default: choice === crop.selected,
+        })),
+      );
+  }
+
+  private static parseChoice(value: string | undefined): EmoteFrameChoice | null {
+    if (value === DiscordJsEmoteAddInteraction.FULL_FRAME_VALUE) return value;
+    if (value === undefined || !/^\d+$/.test(value)) return null;
+    const index = Number(value);
+    return index < SquareCropWindow.CANDIDATE_COUNT ? index : null;
   }
 
   public get serverId(): ServerId | null {
@@ -198,8 +247,8 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   }
 
   public async showPreviewUpdating(): Promise<void> {
-    if (!this.interaction.isButton())
-      throw new Error("An emote preview must be updated from a button.");
+    if (!this.interaction.isButton() && !this.interaction.isStringSelectMenu())
+      throw new Error("An emote preview must be updated from a button or select.");
     await this.interaction.update({ content: "Updating crop preview…", components: [] });
   }
 

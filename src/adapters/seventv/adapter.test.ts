@@ -352,4 +352,76 @@ describe("downloadImage", () => {
     });
     expect(await adapter.downloadImage(EMOTE_ID)).toEqual(failure);
   });
+
+  describe("source cache", () => {
+    const cdn = (id: string) => `https://cdn.7tv.app/emote/${id}/2x.webp`;
+    const route = (id: string) => ({
+      [`${API}/emotes/${id}`]: {
+        ...animatedEmote,
+        id,
+        host: { ...animatedEmote.host, url: `//cdn.7tv.app/emote/${id}` },
+      },
+      [cdn(id)]: bytes,
+    });
+
+    test("a second pick of the same emote within the lifetime does not fetch again", async () => {
+      const { adapter, calls, processed } = setup(route(EMOTE_ID));
+      await adapter.downloadImage(EMOTE_ID);
+      await adapter.downloadImage(EMOTE_ID, { offset: 3 });
+      expect(calls).toHaveLength(2);
+      expect(processed).toEqual([
+        { bytes, framing: "full-frame" },
+        { bytes, framing: { offset: 3 } },
+      ]);
+    });
+
+    test("passes the crop sheet request to the pipeline, from the network and from the cache", async () => {
+      const { adapter, processed } = setup(route(EMOTE_ID));
+      await adapter.downloadImage(EMOTE_ID, "full-frame", { cropSheet: true });
+      await adapter.downloadImage(EMOTE_ID, "full-frame", { cropSheet: true });
+      expect(processed.map((entry) => entry.options)).toEqual([
+        { cropSheet: true },
+        { cropSheet: true },
+      ]);
+    });
+
+    test("fetches again once the lifetime has passed", async () => {
+      const { adapter, calls } = setup(route(EMOTE_ID));
+      const now = spyOn(Date, "now").mockReturnValue(1_000);
+      try {
+        await adapter.downloadImage(EMOTE_ID);
+        now.mockReturnValue(1_000 + 299_999);
+        await adapter.downloadImage(EMOTE_ID);
+        expect(calls).toHaveLength(2);
+        now.mockReturnValue(1_000 + 300_000);
+        await adapter.downloadImage(EMOTE_ID);
+        expect(calls).toHaveLength(4);
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    test("keeps at most 16 emotes and drops the oldest first", async () => {
+      const ids = Array.from(
+        { length: 17 },
+        (_, index) => `01CACHE${String(index).padStart(19, "0")}`,
+      );
+      const { adapter, calls } = setup(Object.assign({}, ...ids.map(route)));
+      for (const id of ids) await adapter.downloadImage(id);
+      expect(calls).toHaveLength(34);
+      await adapter.downloadImage(defined(ids[16]));
+      expect(calls).toHaveLength(34);
+      await adapter.downloadImage(defined(ids[0]));
+      expect(calls).toHaveLength(36);
+    });
+
+    test("does not cache a failed download", async () => {
+      const routes: Record<string, unknown> = { ...route(EMOTE_ID), [cdn(EMOTE_ID)]: 503 };
+      const { adapter, calls } = setup(routes);
+      expect(await adapter.downloadImage(EMOTE_ID)).toEqual({ ok: false, reason: "retryable" });
+      routes[cdn(EMOTE_ID)] = bytes;
+      await expect(adapter.downloadImage(EMOTE_ID)).resolves.toMatchObject({ ok: true });
+      expect(calls).toHaveLength(4);
+    });
+  });
 });

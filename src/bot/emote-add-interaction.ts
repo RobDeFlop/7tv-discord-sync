@@ -1,16 +1,13 @@
 import type { APIEmbed } from "discord.js";
 import type { ServerId } from "../domain/index.ts";
-import type { EmoteFramingToggle, EmoteNudge, SlashReply } from "./slash-request.ts";
+import type { EmoteFrameChoice, SlashReply } from "./slash-request.ts";
 
-export type EmoteAddButtonKind =
-  | "replace"
-  | "add"
-  | "name"
-  | "cancel"
-  | EmoteFramingToggle
-  | EmoteNudge;
+export type EmoteAddButtonKind = "replace" | "add" | "name" | "cancel";
 
-export type EmoteAddAction = { kind: EmoteAddButtonKind } | { kind: "submit"; name: string };
+export type EmoteAddAction =
+  | { kind: EmoteAddButtonKind }
+  | { kind: "submit"; name: string }
+  | { kind: "frame"; choice: EmoteFrameChoice };
 
 /** One follow-up action on a private /emote add preview. */
 export abstract class EmoteAddInteraction {

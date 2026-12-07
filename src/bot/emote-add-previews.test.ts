@@ -62,6 +62,7 @@ function setup(croppable?: true) {
     defaultNameWasSuffixed: false,
     slotNotice: "Slot notice",
     cropWindow: croppable ? new SquareCropWindow("horizontal", 4, 2) : undefined,
+    cropSheet: croppable ? { bytes: Uint8Array.of(7), animated: false } : undefined,
   };
   const reply = previewOf(
     previews.open("server", "admin", "emote search", prepared),
@@ -194,7 +195,7 @@ test.each(["add", "submit"] as const)(
 
 test("the loading state is shown before rendering and stays until the crop finishes", async () => {
   const { id, previews, prepareEmoteCrop } = setup(true);
-  const request = new Interaction(id, { kind: "square-crop" });
+  const request = new Interaction(id, { kind: "frame", choice: 2 });
   const visible = Promise.withResolvers<void>();
   request.showPreviewUpdating.mockReturnValueOnce(visible.promise);
   const render = Promise.withResolvers<RequestedEmoteProposal>();
@@ -224,7 +225,7 @@ test("an oversized crop cannot be approved, but full frame is still available", 
     emote: prepared.emote,
     previewImage,
   });
-  const toggle = new Interaction(id, { kind: "square-crop" });
+  const toggle = new Interaction(id, { kind: "frame", choice: 2 });
   await previews.handleInteraction(toggle);
   const shown = previewOf(
     toggle.updatePreview.mock.calls[0]?.[0],
@@ -233,7 +234,7 @@ test("an oversized crop cannot be approved, but full frame is still available", 
   if (!shown.id) throw new Error("Expected a blocked crop preview");
   expect(shown).toMatchObject({
     importError: expect.stringContaining("256 KB"),
-    framingToggle: "full-frame",
+    crop: expect.objectContaining({ choices: 5 }),
     image: previewImage,
   });
   for (const action of [{ kind: "add" }, { kind: "submit", name: "Valid" }] as const) {
@@ -242,11 +243,11 @@ test("an oversized crop cannot be approved, but full frame is still available", 
     expect(confirm.replyText).toContain("cannot be imported");
   }
   expect(addEmote).not.toHaveBeenCalled();
-  const back = new Interaction(shown.id, { kind: "full-frame" });
+  const back = new Interaction(shown.id, { kind: "frame", choice: "full-frame" });
   await previews.handleInteraction(back);
   expect(back.updatePreview.mock.calls[0]?.[0]).toMatchObject({
     kind: "emote-add-preview",
-    preview: { image: reply.image, framingToggle: "square-crop" },
+    preview: { image: reply.image, crop: expect.objectContaining({ selected: "full-frame" }) },
   });
 });
 
@@ -256,7 +257,7 @@ test.each(["cancel", "expire"] as const)(
     const { addEmote, id, prepared, previews, prepareEmoteCrop } = setup(true);
     const crop: UploadProposal = { ...prepared, framing: "square-crop", cropWindow: undefined };
     prepareEmoteCrop.mockResolvedValueOnce(crop);
-    const toggle = new Interaction(id, { kind: "square-crop" });
+    const toggle = new Interaction(id, { kind: "frame", choice: 2 });
     const start = Date.now();
     const clock = spyOn(Date, "now").mockReturnValue(start + 4 * 60_000);
     try {
@@ -281,7 +282,7 @@ test.each(["cancel", "expire"] as const)(
 );
 
 test.each(["add", "submit"] as const)(
-  "%s can only confirm the displayed nudge revision",
+  "%s can only confirm the displayed crop revision",
   async (kind) => {
     const { addEmote, id, prepared, previews, prepareEmoteCrop } = setup(true);
     const crop: UploadProposal = { ...prepared, framing: "square-crop", cropWindow: undefined };
@@ -289,7 +290,7 @@ test.each(["add", "submit"] as const)(
       ...crop,
       cropWindow: new SquareCropWindow("horizontal", 4, 2),
     });
-    const toggle = new Interaction(id, { kind: "square-crop" });
+    const toggle = new Interaction(id, { kind: "frame", choice: 2 });
     await previews.handleInteraction(toggle);
     const centered = previewOf(toggle.updatePreview.mock.calls[0]?.[0], "Expected an active crop");
     if (!centered.id) throw new Error("Expected an active crop");
@@ -299,14 +300,18 @@ test.each(["add", "submit"] as const)(
     prepareEmoteCrop.mockReturnValueOnce(render.promise);
     const edited = Promise.withResolvers<void>();
     const editing = Promise.withResolvers<EmoteAddPreview>();
-    const nudge = new Interaction(centered.id, { kind: "nudge-right" });
-    nudge.updatePreview.mockImplementationOnce(async (reply) => {
-      editing.resolve(previewOf(reply, "Expected a nudged crop"));
+    const pick = new Interaction(centered.id, { kind: "frame", choice: 3 });
+    pick.updatePreview.mockImplementationOnce(async (reply) => {
+      editing.resolve(previewOf(reply, "Expected a picked crop"));
       await edited.promise;
     });
-    const update = previews.handleInteraction(nudge);
+    const update = previews.handleInteraction(pick);
     const action = kind === "add" ? { kind } : ({ kind, name: "Valid" } as const);
-    for (const staleAction of [{ kind: "nudge-left" }, { kind: "full-frame" }, action] as const) {
+    for (const staleAction of [
+      { kind: "frame", choice: 1 },
+      { kind: "frame", choice: "full-frame" },
+      action,
+    ] as const) {
       const stale = new Interaction(centered.id, staleAction);
       await previews.handleInteraction(stale);
       expect(stale.replyText).toContain("no longer active");
@@ -329,7 +334,7 @@ test.each(["add", "submit"] as const)(
     expect(addEmote).not.toHaveBeenCalled();
     edited.resolve();
     await update;
-    expect(nudge.updatePreview).toHaveBeenCalledTimes(1);
+    expect(pick.updatePreview).toHaveBeenCalledTimes(1);
     expect(next.image).toEqual(shifted.previewImage);
     if (kind === "submit")
       await previews.handleInteraction(new Interaction(next.id, { kind: "name" }));
@@ -342,3 +347,99 @@ test.each(["add", "submit"] as const)(
     );
   },
 );
+
+test("picking the last crop previews the far edge of the travel", async () => {
+  const { id, prepared, previews, prepareEmoteCrop } = setup(true);
+  const far: UploadProposal = {
+    ...prepared,
+    framing: { offset: 4 },
+    cropWindow: new SquareCropWindow("horizontal", 4, 4),
+    cropSheet: undefined,
+  };
+  prepareEmoteCrop.mockResolvedValueOnce(far);
+  const pick = new Interaction(id, { kind: "frame", choice: 4 });
+  await previews.handleInteraction(pick);
+  expect(prepareEmoteCrop).toHaveBeenCalledWith("server", prepared.emote, { offset: 4 });
+  const shown = previewOf(pick.updatePreview.mock.calls[0]?.[0], "Expected the picked crop");
+  expect(shown.crop).toMatchObject({ choices: 5, selected: 4, sheet: prepared.cropSheet });
+});
+
+test("picking full frame restores the first proposal without calling the core", async () => {
+  const { id, prepared, previews, prepareEmoteCrop } = setup(true);
+  const center: UploadProposal = { ...prepared, framing: { offset: 2 }, cropSheet: undefined };
+  prepareEmoteCrop.mockResolvedValueOnce(center);
+  const pick = new Interaction(id, { kind: "frame", choice: 2 });
+  await previews.handleInteraction(pick);
+  const cropped = previewOf(pick.updatePreview.mock.calls[0]?.[0], "Expected the picked crop");
+  if (!cropped.id) throw new Error("Expected the picked crop");
+  const back = new Interaction(cropped.id, { kind: "frame", choice: "full-frame" });
+  await previews.handleInteraction(back);
+  expect(prepareEmoteCrop).toHaveBeenCalledTimes(1);
+  const restored = previewOf(back.updatePreview.mock.calls[0]?.[0], "Expected full frame");
+  expect(restored.image).toEqual(prepared.previewImage);
+  expect(restored.crop?.selected).toBe("full-frame");
+});
+
+test.each([
+  ["the current crop", 2],
+  ["full frame at full frame", "full-frame"],
+  ["an index beyond the candidates", 5],
+] as const)("re-picking %s is refused and keeps the preview", async (_name, choice) => {
+  const { id, prepared, previews, prepareEmoteCrop } = setup(true);
+  if (choice === 2) {
+    prepareEmoteCrop.mockResolvedValueOnce({
+      ...prepared,
+      framing: { offset: 2 },
+      cropWindow: new SquareCropWindow("horizontal", 4, 2),
+    });
+    const pick = new Interaction(id, { kind: "frame", choice });
+    await previews.handleInteraction(pick);
+    const shown = previewOf(pick.updatePreview.mock.calls[0]?.[0], "Expected the picked crop");
+    if (!shown.id) throw new Error("Expected the picked crop");
+    const again = new Interaction(shown.id, { kind: "frame", choice });
+    await previews.handleInteraction(again);
+    expect(again.replyText).toContain("no longer active");
+    expect(again.showPreviewUpdating).not.toHaveBeenCalled();
+    const stillActive = new Interaction(shown.id, { kind: "name" });
+    await previews.handleInteraction(stillActive);
+    expect(stillActive.showNameForm).toHaveBeenCalled();
+    return;
+  }
+  const refused = new Interaction(id, { kind: "frame", choice });
+  await previews.handleInteraction(refused);
+  expect(refused.replyText).toContain("no longer active");
+  expect(refused.showPreviewUpdating).not.toHaveBeenCalled();
+  expect(prepareEmoteCrop).not.toHaveBeenCalled();
+  const stillActive = new Interaction(id, { kind: "name" });
+  await previews.handleInteraction(stillActive);
+  expect(stillActive.showNameForm).toHaveBeenCalled();
+});
+
+test("a replacement preview keeps the Replace label when a crop is picked", async () => {
+  const { id, prepared, previews, prepareEmoteCrop } = setup(true);
+  prepareEmoteCrop.mockResolvedValueOnce({
+    kind: "replace",
+    emote: prepared.emote,
+    previewImage: prepared.previewImage,
+    defaultName: "WOAH",
+    framing: { offset: 3 },
+    originalId: "old",
+    deleteFirst: false,
+    cropWindow: new SquareCropWindow("horizontal", 4, 3),
+  });
+  const pick = new Interaction(id, { kind: "frame", choice: 3 });
+  await previews.handleInteraction(pick);
+  const shown = previewOf(pick.updatePreview.mock.calls[0]?.[0], "Expected a replacement preview");
+  expect(shown).toMatchObject({ kind: "ready", replacementLabel: "Replace WOAH" });
+  expect(shown.crop?.selected).toBe(3);
+});
+
+test("a croppable emote whose sheet failed still offers the crop select", () => {
+  const { prepared } = setup(true);
+  const previews = new EmoteAddPreviews({ addEmote: mock(), prepareEmoteCrop: mock() });
+  const shown = previewOf(
+    previews.open("server", "admin", "emote add", { ...prepared, cropSheet: undefined }),
+    "Expected an actionable preview",
+  );
+  expect(shown.crop).toEqual({ axis: "horizontal", choices: 5, selected: "full-frame" });
+});

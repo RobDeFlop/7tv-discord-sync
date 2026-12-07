@@ -1,14 +1,12 @@
 import type { EmoteFraming } from "./types.ts";
 
-export type CropNudge = "left" | "right" | "up" | "down";
-
 /**
  * Where a square window sits on the longer axis of the visible artwork. The offset is measured in
  * source pixels and always stays inside the travel, so callers never see an out-of-range window.
  */
 export class SquareCropWindow {
-  /** Each nudge moves a quarter of the travel, rounded up, so the edges are reachable in four steps. */
-  private static readonly STEPS = 4;
+  /** The sheet offers the two edges and three evenly spaced positions between them. */
+  public static readonly CANDIDATE_COUNT = 5;
 
   public readonly offset: number;
 
@@ -48,21 +46,15 @@ export class SquareCropWindow {
     return { offset: this.offset };
   }
 
-  /** The directions the window can still move, in the order the controls are shown. */
-  public get nudges(): readonly CropNudge[] {
-    const [before, after]: readonly [CropNudge, CropNudge] =
-      this.axis === "horizontal" ? ["left", "right"] : ["up", "down"];
-    const available: CropNudge[] = [];
-    if (this.offset > 0) available.push(before);
-    if (this.offset < this.maxOffset) available.push(after);
-    return available;
-  }
-
-  /** The window after one step, or undefined when it cannot move that way. */
-  public nudge(direction: CropNudge): SquareCropWindow | undefined {
-    if (!this.nudges.includes(direction)) return undefined;
-    const step = Math.ceil(this.maxOffset / SquareCropWindow.STEPS);
-    const forward = direction === "right" || direction === "down";
-    return new SquareCropWindow(this.axis, this.maxOffset, this.offset + (forward ? step : -step));
+  /**
+   * Windows at 0, 25, 50, 75 and 100% of the travel, first edge to last. Positions that round to the
+   * same offset on a short travel appear once, so the result is never longer than the travel allows.
+   */
+  public candidates(): readonly SquareCropWindow[] {
+    const last = SquareCropWindow.CANDIDATE_COUNT - 1;
+    const offsets = new Set<number>();
+    for (let step = 0; step <= last; step++)
+      offsets.add(Math.round((this.maxOffset * step) / last));
+    return [...offsets].map((offset) => new SquareCropWindow(this.axis, this.maxOffset, offset));
   }
 }

@@ -314,7 +314,7 @@ test.each([
   { wide: true, animated: true },
   { wide: false, animated: true },
 ])(
-  "trimmed previews nudge, confirm, and recreate the saved square through the Source Set (wide: $wide, animated: $animated)",
+  "trimmed previews pick a crop, confirm, and recreate the saved square through the Source Set (wide: $wide, animated: $animated)",
   async ({ wide, animated }) => {
     const { core, discord, interact, registry, run, sevenTv, store } = setup();
     sevenTv.addEmote({ id: "e1", name: "Pog", animated });
@@ -325,47 +325,48 @@ test.each([
       : await run("emote add", { link: EMOTE_LINK });
     const full = first.preview;
     if (!full?.id) throw new Error("Expected a full-frame preview");
-    expect(full.framingToggle).toBe("square-crop");
-    expect(full.nudges).toBeUndefined();
+    expect(full.crop).toMatchObject({
+      axis: wide ? "horizontal" : "vertical",
+      choices: 5,
+      selected: "full-frame",
+    });
     expect((await interact(full.id, { kind: "name" })).formValue).toBe("Pog");
 
-    const otherAdmin = new FakeEmoteAddInteraction(full.id, { kind: "square-crop" }, "other");
+    const otherAdmin = new FakeEmoteAddInteraction(full.id, { kind: "frame", choice: 2 }, "other");
     await registry.handleEmoteAddInteraction(otherAdmin);
     expect(otherAdmin.text).toContain("no longer active");
-    const cropped = (await interact(full.id, { kind: "square-crop" })).preview;
+    const cropped = (await interact(full.id, { kind: "frame", choice: 2 })).preview;
     if (!cropped?.id) throw new Error("Expected a cropped preview");
-    expect(cropped.framingToggle).toBe("full-frame");
     expect(cropped.image.animated).toBe(animated);
     expect(cropped.id).not.toBe(full.id);
     expect((await interact(full.id, { kind: "submit", name: "Stale" })).text).toContain(
       "no longer active",
     );
-    expect(cropped.nudges).toEqual(
-      wide ? ["nudge-left", "nudge-right"] : ["nudge-up", "nudge-down"],
-    );
+    expect(cropped.crop?.selected).toBe(2);
     const expectOffset = (preview: EmoteAddPreview, offset: number) =>
       expect(preview.image.bytes).toEqual(new TextEncoder().encode(String(offset)));
     expectOffset(cropped, 2);
-    const direction = wide ? "nudge-right" : "nudge-up";
-    const shifted = (await interact(cropped.id, { kind: direction })).preview;
+    const shiftedChoice = { kind: "frame", choice: wide ? 3 : 1 } as const;
+    const shifted = (await interact(cropped.id, shiftedChoice)).preview;
     if (!shifted?.id) throw new Error("Expected a shifted crop");
     expectOffset(shifted, wide ? 3 : 1);
-    const edge = (await interact(shifted.id, { kind: direction })).preview;
+    const edgeChoice = { kind: "frame", choice: wide ? 4 : 0 } as const;
+    const edge = (await interact(shifted.id, edgeChoice)).preview;
     if (!edge?.id) throw new Error("Expected a crop at the edge");
     expectOffset(edge, wide ? 4 : 0);
-    expect(edge.nudges).toEqual(wide ? ["nudge-left"] : ["nudge-down"]);
-    expect((await interact(edge.id, { kind: direction })).text).toContain("no longer active");
+    expect(edge.crop?.selected).toBe(wide ? 4 : 0);
+    expect((await interact(edge.id, edgeChoice)).text).toContain("no longer active");
     expect(await store.listServers()).toEqual([]);
     expect(discord.emojis(S)).toEqual([]);
 
-    const restored = (await interact(edge.id, { kind: "full-frame" })).preview;
+    const restored = (await interact(edge.id, { kind: "frame", choice: "full-frame" })).preview;
     if (!restored?.id) throw new Error("Expected a restored preview");
     expect(restored.image).toEqual(full.image);
     expect((await interact(cropped.id, { kind: "add" })).text).toContain("no longer active");
-    const centered = (await interact(restored.id, { kind: "square-crop" })).preview;
+    const centered = (await interact(restored.id, { kind: "frame", choice: 2 })).preview;
     if (!centered?.id) throw new Error("Expected a centered crop");
     expect(centered.image).toEqual(cropped.image);
-    const finalCrop = (await interact(centered.id, { kind: direction })).preview;
+    const finalCrop = (await interact(centered.id, shiftedChoice)).preview;
     if (!finalCrop?.id) throw new Error("Expected an actionable crop");
     expect(finalCrop.image).toEqual(shifted.image);
     const name = animated ? "My_Pog" : "Pog";
@@ -384,9 +385,9 @@ test.each([
     await core.linkSourceSet(S, userLink);
     const managedPreview = (await run("emote add", { link: EMOTE_LINK })).preview;
     expect(managedPreview?.id).toBeDefined();
-    expect(managedPreview?.framingToggle).toBe("square-crop");
+    expect(managedPreview?.crop?.selected).toBe("full-frame");
     if (!managedPreview?.id) throw new Error("Expected a managed preview");
-    const replacement = (await interact(managedPreview.id, { kind: "square-crop" })).preview;
+    const replacement = (await interact(managedPreview.id, { kind: "frame", choice: 2 })).preview;
     if (replacement?.kind !== "ready") throw new Error("Expected a replacement preview");
     expect(replacement.slotNotice).toContain("new Discord ID");
     expect((await interact(replacement.id, { kind: "add" })).text).toContain("no longer active");
@@ -394,7 +395,7 @@ test.each([
     expect((await interact(replacement.id, { kind: "cancel" })).text).toContain("Cancelled");
     const next = (await run("emote add", { link: EMOTE_LINK })).preview;
     if (!next?.id) throw new Error("Missing fresh preview");
-    const recrop = (await interact(next.id, { kind: "square-crop" })).preview;
+    const recrop = (await interact(next.id, { kind: "frame", choice: 2 })).preview;
     if (!recrop?.id) throw new Error("Missing fresh crop");
     expect((await interact(recrop.id, { kind: "replace" })).text).toContain(`Replaced ${name}`);
     const [replaced] = discord.emojis(S);
