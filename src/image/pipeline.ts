@@ -1,5 +1,5 @@
 import sharp, { type Metadata, type Region, type Sharp } from "sharp";
-import { SquareCropWindow, type EmoteFraming } from "../domain/index.ts";
+import { SquareCropWindow, type EmojiImage, type EmoteFraming } from "../domain/index.ts";
 import { logger, Logger, LogLevel } from "../logger.ts";
 import { DiscordPort, type ImageOptions, type ImageResult } from "../ports/index.ts";
 
@@ -29,6 +29,8 @@ export class ImagePipeline {
   public static readonly SHEET_TILE_EDGE = 96;
   /** Transparent pixels between sheet tiles, so neighbouring candidates read as separate. */
   public static readonly SHEET_TILE_GAP = 8;
+  /** The most frames an animated crop sheet keeps; longer animations are sampled evenly. */
+  private static readonly MAX_SHEET_FRAMES = 50;
   /** Applied to frames whose source names no delay. */
   private static readonly DEFAULT_FRAME_DELAY_MS = 100;
 
@@ -67,7 +69,17 @@ export class ImagePipeline {
       const longest = squareCrop ? side : Math.max(width, height);
       const cropSheet =
         options.cropSheet && framing === "full-frame" && cropWindow
-          ? await this.renderCropSheet(input, bounds, cropWindow, side)
+          ? await this.renderCropSheet(
+              input,
+              meta,
+              cropWindow.candidates().map((candidate) => ({
+                left:
+                  (bounds?.left ?? 0) + (candidate.axis === "horizontal" ? candidate.offset : 0),
+                top: (bounds?.top ?? 0) + (candidate.axis === "vertical" ? candidate.offset : 0),
+                width: side,
+                height: side,
+              })),
+            )
           : undefined;
       operation = animated ? "encode_gif" : "encode_png";
       const bytes = animated
@@ -108,19 +120,17 @@ export class ImagePipeline {
     }
   }
 
-  /** The first frame of every candidate square, left to right, as one PNG. */
   /**
    * The sheet only helps the admin choose, so a failure drops the sheet and keeps the emote
    * importable. The preview then offers the crop select without the picture.
    */
   private async renderCropSheet(
     input: Uint8Array,
-    bounds: Region | null | undefined,
-    cropWindow: SquareCropWindow,
-    side: number,
-  ): Promise<Uint8Array | undefined> {
+    meta: Metadata,
+    squares: readonly Region[],
+  ): Promise<EmojiImage | undefined> {
     try {
-      return await this.composeCropSheet(input, bounds, cropWindow, side);
+      return await this.composeCropSheet(input, meta, squares);
     } catch (error) {
       logger.write(
         LogLevel.Warn,
@@ -130,41 +140,68 @@ export class ImagePipeline {
     }
   }
 
-  /** Protected so a test can make the sheet fail without making the whole image fail. */
+  /**
+   * Every candidate square, left to right. An animated source gives an animated GIF, so the admin
+   * judges each crop over the whole motion, not one frame; a static source gives a PNG.
+   * Protected so a test can make the sheet fail without making the whole image fail.
+   */
   protected async composeCropSheet(
     input: Uint8Array,
-    bounds: Region | null | undefined,
-    cropWindow: SquareCropWindow,
-    side: number,
-  ): Promise<Uint8Array> {
+    meta: Metadata,
+    squares: readonly Region[],
+  ): Promise<EmojiImage> {
+    const pages = meta.pages ?? 1;
+    if (pages < 2)
+      return {
+        bytes: await (await this.sheetFrame(input, squares, 0)).png().toBuffer(),
+        animated: false,
+      };
+    // Keep the sheet's work bounded for long animations by sampling frames evenly.
+    const keepEvery = Math.ceil(pages / ImagePipeline.MAX_SHEET_FRAMES);
+    const kept = ImagePipeline.keptPages(pages, keepEvery);
+    const frames: Buffer[] = [];
+    let info: { width: number; height: number } | undefined;
+    for (const page of kept) {
+      const frame = await (await this.sheetFrame(input, squares, page))
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      frames.push(frame.data);
+      info = frame.info;
+    }
+    if (!info) throw new Error("An animated source produced no sheet frames");
+    const bytes = await sharp(Buffer.concat(frames), {
+      raw: {
+        width: info.width,
+        height: info.height * frames.length,
+        channels: 4,
+        pageHeight: info.height,
+      },
+    })
+      .gif({ loop: 0, delay: ImagePipeline.keptDelays(kept, pages, meta.delay ?? []), effort: 3 })
+      .toBuffer();
+    return { bytes, animated: true };
+  }
+
+  /** One page of the sheet: the candidate squares of that source page side by side. */
+  private async sheetFrame(
+    input: Uint8Array,
+    squares: readonly Region[],
+    page: number,
+  ): Promise<Sharp> {
     const edge = ImagePipeline.SHEET_TILE_EDGE;
-    const candidates = cropWindow.candidates();
-    const tiles = await Promise.all(
-      candidates.map(async (candidate, index) => ({
-        input: await this.openFrame(input, {
-          left: (bounds?.left ?? 0) + (candidate.axis === "horizontal" ? candidate.offset : 0),
-          top: (bounds?.top ?? 0) + (candidate.axis === "vertical" ? candidate.offset : 0),
-          width: side,
-          height: side,
-        })
-          .resize(edge, edge)
-          .png()
-          .toBuffer(),
-        left: index * (edge + ImagePipeline.SHEET_TILE_GAP),
-        top: 0,
-      })),
-    );
+    const tiles = squares.map(async (square, index) => ({
+      input: await this.openFrame(input, square, page).resize(edge, edge).png().toBuffer(),
+      left: index * (edge + ImagePipeline.SHEET_TILE_GAP),
+      top: 0,
+    }));
     return sharp({
       create: {
-        width: candidates.length * edge + (candidates.length - 1) * ImagePipeline.SHEET_TILE_GAP,
+        width: squares.length * edge + (squares.length - 1) * ImagePipeline.SHEET_TILE_GAP,
         height: edge,
         channels: 4,
         background: { r: 0, g: 0, b: 0, alpha: 0 },
       },
-    })
-      .composite(tiles)
-      .png()
-      .toBuffer();
+    }).composite(await Promise.all(tiles));
   }
 
   private async transparentBorderCrop(
@@ -273,15 +310,9 @@ export class ImagePipeline {
     delays: number[],
     keepDuplicateFrames: boolean,
   ): Promise<Buffer | null> {
-    const kept: number[] = [];
-    for (let i = 0; i < pages; i += keepEvery) kept.push(i);
+    const kept = ImagePipeline.keptPages(pages, keepEvery);
     if (kept.length < 2) return null;
-    const newDelays = kept.map((from, k) => {
-      const to = kept[k + 1] ?? pages;
-      let sum = 0;
-      for (let i = from; i < to; i++) sum += delays[i] ?? ImagePipeline.DEFAULT_FRAME_DELAY_MS;
-      return sum;
-    });
+    const newDelays = ImagePipeline.keptDelays(kept, pages, delays);
     const frames = await Promise.all(
       kept.map((page) =>
         this.openFrame(input, crop, page)
@@ -300,5 +331,25 @@ export class ImagePipeline {
     })
       .gif({ colours, loop: 0, delay: newDelays, effort: 3, keepDuplicateFrames })
       .toBuffer();
+  }
+
+  private static keptPages(pages: number, keepEvery: number): number[] {
+    const kept: number[] = [];
+    for (let i = 0; i < pages; i += keepEvery) kept.push(i);
+    return kept;
+  }
+
+  /** Each kept frame lasts as long as the frames it stands for, so the animation keeps its speed. */
+  private static keptDelays(
+    kept: readonly number[],
+    pages: number,
+    delays: readonly number[],
+  ): number[] {
+    return kept.map((from, k) => {
+      const to = kept[k + 1] ?? pages;
+      let sum = 0;
+      for (let i = from; i < to; i++) sum += delays[i] ?? ImagePipeline.DEFAULT_FRAME_DELAY_MS;
+      return sum;
+    });
   }
 }

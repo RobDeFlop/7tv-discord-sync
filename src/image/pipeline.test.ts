@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import sharp from "sharp";
-import { SquareCropWindow } from "../domain/index.ts";
+import { SquareCropWindow, type EmojiImage } from "../domain/index.ts";
 import { ImagePipeline } from "./pipeline.ts";
 import { DiscordPort, type ImageResult } from "../ports/index.ts";
 import { noOp } from "../testing/fakes.ts";
@@ -369,7 +369,7 @@ describe("ImagePipeline", () => {
 
     test("a failed sheet drops only the sheet and keeps the image importable", async () => {
       class FailingSheet extends ImagePipeline {
-        protected override composeCropSheet(): Promise<Uint8Array> {
+        protected override composeCropSheet(): Promise<EmojiImage> {
           return Promise.reject(new Error("sheet failed"));
         }
       }
@@ -394,7 +394,8 @@ describe("ImagePipeline", () => {
         .toBuffer();
       const result = await new ImagePipeline().prepare(input, "full-frame", sheetRequest);
       if (!result.ok || !result.cropSheet) throw new Error("Expected a crop sheet");
-      expect(await sharp(result.cropSheet).metadata()).toMatchObject({
+      expect(result.cropSheet.animated).toBe(false);
+      expect(await sharp(result.cropSheet.bytes).metadata()).toMatchObject({
         format: "png",
         width: sheetWidth,
         height: ImagePipeline.SHEET_TILE_EDGE,
@@ -412,7 +413,7 @@ describe("ImagePipeline", () => {
         .toBuffer();
       const result = await new ImagePipeline().prepare(input, "full-frame", sheetRequest);
       if (!result.ok || !result.cropSheet) throw new Error("Expected a crop sheet");
-      const { data, info } = await sharp(result.cropSheet)
+      const { data, info } = await sharp(result.cropSheet.bytes)
         .raw()
         .toBuffer({ resolveWithObject: true });
       const reds = [0, 1, 2, 3, 4].map((tile) => {
@@ -436,7 +437,7 @@ describe("ImagePipeline", () => {
       expect(result.cropSheet).toBeDefined();
     });
 
-    test("an animated source uses its first frame", async () => {
+    test("an animated source gives an animated GIF sheet that keeps every frame", async () => {
       const frames = 2;
       const width = 20;
       const height = 8;
@@ -451,9 +452,21 @@ describe("ImagePipeline", () => {
         .toBuffer();
       const result = await new ImagePipeline().prepare(input, "full-frame", sheetRequest);
       if (!result.ok || !result.cropSheet) throw new Error("Expected a crop sheet");
-      expect(result.image.animated).toBe(true);
-      const { data } = await sharp(result.cropSheet).raw().toBuffer({ resolveWithObject: true });
-      expect([...data.subarray(0, 3)]).toEqual([255, 0, 0]);
+      expect(result.cropSheet.animated).toBe(true);
+      expect(await sharp(result.cropSheet.bytes, { animated: true }).metadata()).toMatchObject({
+        format: "gif",
+        pages: frames,
+        width: sheetWidth,
+        pageHeight: ImagePipeline.SHEET_TILE_EDGE,
+        delay: [50, 50],
+      });
+      const firstPixel = async (page: number) => {
+        if (!result.cropSheet) throw new Error("Expected a crop sheet");
+        const data = await sharp(result.cropSheet.bytes, { page }).raw().toBuffer();
+        return [...data.subarray(0, 3)];
+      };
+      expect(await firstPixel(0)).toEqual([255, 0, 0]);
+      expect(await firstPixel(1)).toEqual([0, 0, 255]);
     });
 
     test("square art and a chosen framing return no sheet", async () => {

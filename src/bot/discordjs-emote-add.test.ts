@@ -248,6 +248,22 @@ test("a croppable preview without a sheet still offers the select, with one embe
   expect(selectOf(reply).options).toHaveLength(6);
 });
 
+test("an animated sheet is attached and shown as a GIF", () => {
+  const animatedSheet = { bytes: new Uint8Array([4, 5]), animated: true };
+  const reply = DiscordJsEmoteAddInteraction.previewReply(
+    {
+      ...preview,
+      crop: { sheet: animatedSheet, axis: "horizontal", choices: 5, selected: "full-frame" },
+    },
+    true,
+  );
+  expect(reply.files?.[1]).toEqual({
+    name: "crop-sheet.gif",
+    attachment: Buffer.from(animatedSheet.bytes),
+  });
+  expect(reply.embeds?.[1]).toMatchObject({ image: { url: "attachment://crop-sheet.gif" } });
+});
+
 test("a preview that cannot be cropped has one embed, one file and no select", () => {
   const reply = DiscordJsEmoteAddInteraction.previewReply(preview, true);
   expect(reply.embeds).toHaveLength(1);

@@ -442,8 +442,8 @@ export class RequestedEmoteProposals {
     return { bytes: image.bytes.slice(), animated: image.animated };
   }
 
-  private static copySheet(bytes: Uint8Array | undefined): EmojiImage | undefined {
-    return bytes && RequestedEmoteProposals.copyImage({ bytes, animated: false });
+  private static copySheet(sheet: EmojiImage | undefined): EmojiImage | undefined {
+    return sheet && RequestedEmoteProposals.copyImage(sheet);
   }
 
   private static requireName(emoji: DiscordEmoji, expected: string): void {

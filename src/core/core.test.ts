@@ -62,7 +62,7 @@ test("an oversized croppable image is not importable but keeps its preview and c
     emote,
     previewImage: { bytes: new Uint8Array(1024), animated: false },
     cropWindow,
-    cropSheet: { bytes: new TextEncoder().encode("crop-sheet"), animated: false },
+    cropSheet: { bytes: new TextEncoder().encode("crop-sheet"), animated: true },
   });
 });
 

@@ -49,7 +49,6 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     cancel: true,
   };
   private static readonly FULL_FRAME_VALUE = "full-frame";
-  private static readonly SHEET_FILENAME = "crop-sheet.png";
 
   private constructor(
     private readonly interaction:
@@ -102,6 +101,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
   public static previewReply(preview: EmoteAddPreview, hasEmbedLinks: boolean): ReplyOptions {
     const { crop } = preview;
     const filename = preview.image.animated ? "preview.gif" : "preview.png";
+    const sheetFilename = crop?.sheet?.animated ? "crop-sheet.gif" : "crop-sheet.png";
     const blocked = preview.kind === "blocked";
     const fields: APIEmbedField[] = [
       { name: "Original 7TV name", value: escapeMarkdown(preview.originalName), inline: true },
@@ -134,7 +134,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
                 tone: "neutral",
                 title: "Crop positions",
                 description: `Crops 1 to ${crop.choices}, from left to right.`,
-                image: { url: `attachment://${DiscordJsEmoteAddInteraction.SHEET_FILENAME}` },
+                image: { url: `attachment://${sheetFilename}` },
               }),
             ],
           }
@@ -146,7 +146,7 @@ export class DiscordJsEmoteAddInteraction extends EmoteAddInteraction {
     if (crop?.sheet)
       reply.files?.push({
         attachment: Buffer.from(crop.sheet.bytes),
-        name: DiscordJsEmoteAddInteraction.SHEET_FILENAME,
+        name: sheetFilename,
       });
     const { id } = preview;
     if (!id) return reply;

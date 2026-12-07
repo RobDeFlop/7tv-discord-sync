@@ -12,17 +12,17 @@ import type {
 } from "../domain/index.ts";
 
 /**
- * `cropSheet` is a PNG of every crop candidate. It is present only when the caller asks for it,
+ * `cropSheet` shows every crop candidate: a GIF for an animated source, a PNG otherwise. It is present only when the caller asks for it,
  * the full frame is requested and the artwork is not square.
  */
 export type ImageResult =
-  | { ok: true; image: EmojiImage; cropWindow?: SquareCropWindow; cropSheet?: Uint8Array }
+  | { ok: true; image: EmojiImage; cropWindow?: SquareCropWindow; cropSheet?: EmojiImage }
   | {
       ok: false;
       reason: "too-large";
       previewImage: EmojiImage;
       cropWindow?: SquareCropWindow;
-      cropSheet?: Uint8Array;
+      cropSheet?: EmojiImage;
     }
   | { ok: false; reason: "unavailable" | "retryable" };
 

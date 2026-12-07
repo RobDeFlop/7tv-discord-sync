@@ -354,7 +354,7 @@ export class FakeSevenTv extends SevenTvPort {
     const cropWindow = artwork && SquareCropWindow.over(artwork.width, artwork.height, framing);
     const cropSheet =
       options.cropSheet && cropWindow && framing === "full-frame"
-        ? new TextEncoder().encode("crop-sheet")
+        ? { bytes: new TextEncoder().encode("crop-sheet"), animated: emote.animated }
         : undefined;
     if (size > DiscordPort.EMOJI_MAX_BYTES) {
       return {
