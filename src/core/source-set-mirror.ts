@@ -44,7 +44,6 @@ export class SourceSetMirror {
       );
       return;
     }
-    this.activeSets.set(state.linkedUserId, user.activeSetId);
     const set = user.activeSetId ? await this.sevenTv.getSet(user.activeSetId) : null;
     if (user.activeSetId && !set) {
       report.say(
@@ -53,6 +52,8 @@ export class SourceSetMirror {
       );
       return;
     }
+    // Only now: a set that was never looked up is not watched, so no change of it would be reported.
+    this.activeSets.set(state.linkedUserId, user.activeSetId);
     const wanted = (set?.emotes ?? []).filter(
       (e, i, all) => all.findIndex((o) => o.id === e.id) === i,
     );

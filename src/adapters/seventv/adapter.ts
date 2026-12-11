@@ -30,9 +30,6 @@ import {
 /** Five minutes: polling only backs up the EventAPI, so it stays light on 7TV. */
 const DEFAULT_POLL_INTERVAL_MS = 300_000;
 
-/** 30 seconds: a request that never answers must not keep a shared sync place. */
-const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
-
 const API = "https://7tv.io/v3";
 const SEARCH_PAGE_SIZE = 100;
 const CATEGORY: Record<TrendingPeriod, string> = {
@@ -78,6 +75,8 @@ export class SevenTvAdapter extends SevenTvPort {
   private static readonly SOURCE_CACHE_ENTRIES = 16;
   /** Five minutes, the lifetime of an /emote add preview, after which nobody can pick a crop. */
   private static readonly SOURCE_CACHE_TTL_MS = 300_000;
+  /** 30 seconds: a request that never answers must not keep a shared sync place. */
+  private static readonly DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
   private readonly sourceCache = new Map<
     SevenTvEmoteId,
@@ -302,29 +301,17 @@ export class SevenTvAdapter extends SevenTvPort {
 
   /** One polling round: re-fetch watched sets/users and emit what changed. Also run by the timer. */
   public async pollOnce(): Promise<void> {
-    for (const [id, before] of [...this.watchedUsers]) {
+    for (const id of [...this.watchedUsers.keys()]) {
       const raw = await this.pollJson("get_user", id, `${API}/users/${id}`, (value) =>
         isApiUser(value),
       );
-      if (!raw) continue;
-      const user = mapUser(raw);
-      if (before === undefined) this.watchedUsers.set(id, user.activeSetId);
-      else if (user.activeSetId !== before) {
-        this.watchedUsers.set(id, user.activeSetId);
-        this.emit({ type: "active-set-switched", userId: id });
-      }
+      if (raw) this.watchUser(mapUser(raw));
     }
-    for (const [id, before] of [...this.watchedSets]) {
+    for (const id of [...this.watchedSets.keys()]) {
       const raw = await this.pollJson("get_set", id, `${API}/emote-sets/${id}`, (value) =>
         isApiSet(value),
       );
-      if (!raw) continue;
-      const sig = SevenTvAdapter.signature(mapSet(raw));
-      if (before === "") this.watchedSets.set(id, sig);
-      else if (sig !== before) {
-        this.watchedSets.set(id, sig);
-        this.emit({ type: "set-changed", setId: id });
-      }
+      if (raw) this.watchSet(mapSet(raw));
     }
   }
 
@@ -409,7 +396,9 @@ export class SevenTvAdapter extends SevenTvPort {
   }
 
   private http(url: string, init?: RequestInit): Promise<Response> {
-    const signal = AbortSignal.timeout(this.opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
+    const signal = AbortSignal.timeout(
+      this.opts.requestTimeoutMs ?? SevenTvAdapter.DEFAULT_REQUEST_TIMEOUT_MS,
+    );
     return (this.opts.fetch ?? fetch)(url, { ...init, signal });
   }
 

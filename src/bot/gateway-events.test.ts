@@ -166,6 +166,22 @@ describe("7TV changes", () => {
     }
   });
 
+  test("after a failed set lookup, the Server still reconciles on any set change", async () => {
+    const { sevenTv, synced } = await twoSources();
+    sevenTv.setEmotes("setC", "C", []);
+    sevenTv.setActiveSet("u1", "setC");
+    const lookup = spyOn(sevenTv, "getSet").mockRejectedValueOnce(new Error("7TV is down"));
+    const errors = spyOn(console, "error").mockImplementation(noOp);
+    try {
+      expect(await synced({ type: "active-set-switched", userId: "u1" })).toEqual([A]);
+      // setC was never looked up, so 7TV reports no change of it.
+      expect(await synced({ type: "set-changed", setId: "setB" })).toEqual([A, B]);
+    } finally {
+      lookup.mockRestore();
+      errors.mockRestore();
+    }
+  });
+
   test("a set change does not swallow an active set switch waiting for the same scan", async () => {
     const { sevenTv, events, names } = await twoSources();
     sevenTv.addEmote({ id: "e3", name: "Sadge", animated: false });
