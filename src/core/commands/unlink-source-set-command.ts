@@ -16,12 +16,15 @@ export class UnlinkSourceSetCommand extends Command {
     }
 
     const sourced = state.managedOfTier("source");
-    for (const managed of sourced) {
-      if (this.keepAsReserved)
-        report.change({ type: "reserved", name: synced.emojiOf(managed).name });
-      else await synced.removeManaged(managed, report, "unlinked");
-    }
     state.unlinkSource(this.keepAsReserved);
+    if (this.keepAsReserved) {
+      for (const managed of sourced)
+        report.change({ type: "reserved", name: synced.emojiOf(managed).name });
+    } else {
+      // Saved first: a sync must finish an interrupted deletion, not mirror the set again.
+      await synced.save();
+      for (const managed of sourced) await synced.removeManaged(managed, report, "unlinked");
+    }
     report.say(
       "info",
       this.keepAsReserved

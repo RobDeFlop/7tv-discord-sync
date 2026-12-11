@@ -13,6 +13,11 @@ export class Reconciler {
   ) {}
 
   public async reconcile(synced: SyncedServer, report: SyncReport): Promise<void> {
+    // An unfinished crop replacement leaves a second Managed Emote; the older one stays.
+    for (const managed of [...synced.state.managedEmotes]) {
+      if (synced.state.findManaged(managed.sevenTvEmoteId) !== managed)
+        await synced.removeManaged(managed, report, "replaced");
+    }
     await this.quotaShrink.run(synced, report);
     await this.sourceSetMirror.run(synced, report);
     await this.trendingFill.run(synced, report);

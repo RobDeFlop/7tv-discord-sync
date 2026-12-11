@@ -117,7 +117,8 @@ export class SlotAcquisition {
     try {
       await synced.place(name, result.image, { sevenTvEmoteId: emote.id, tier, quota }, report);
     } catch (cause) {
-      if (!victim || !displace) throw cause;
+      // The name is only on the Server if the upload worked and saving it failed.
+      if (!victim || !displace || synced.findEmojiByName(name)) throw cause;
       // An upload failure does not undo a Discord delete. Record the lost Managed Emote
       // before stopping, so the next sync can refill the freed Slot by Precedence.
       const error = new DisplacementError(name, victim.name, cause);

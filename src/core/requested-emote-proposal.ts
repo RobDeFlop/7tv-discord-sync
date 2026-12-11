@@ -324,7 +324,7 @@ export class RequestedEmoteProposals {
           if (outcome.kind === "kept-original-with-orphan") {
             report.say(
               "error",
-              `Replacement did not finish. Delete the extra emoji ${outcome.orphan.name} (ID ${outcome.orphan.id}) on Discord by hand.`,
+              `Replacement did not finish. The next sync deletes the extra emoji ${outcome.orphan.name} (ID ${outcome.orphan.id}).`,
             );
             RequestedEmoteProposals.logFailure(synced, "cleanup_replacement", outcome.cleanupCause);
             RequestedEmoteProposals.rethrowRateLimit(outcome.cleanupCause);
@@ -373,6 +373,8 @@ export class RequestedEmoteProposals {
     try {
       await synced.place(name, image, identity, report);
     } catch (error) {
+      // The name is only on the Server if the upload worked and saving it failed.
+      if (synced.findEmojiByName(name)) throw error;
       RequestedEmoteProposals.logFailure(synced, "upload_crop", error);
       try {
         await synced.place(name, backup, original, report);
@@ -381,6 +383,7 @@ export class RequestedEmoteProposals {
           `Crop upload failed. Restored the original image of ${name} with a new Discord ID.`,
         );
       } catch (restoreError) {
+        if (synced.findEmojiByName(name)) throw restoreError;
         RequestedEmoteProposals.logFailure(synced, "restore_original", restoreError);
         report.say(
           "error",

@@ -201,8 +201,8 @@ describe("Requested Emote proposal and confirmation", () => {
     expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(original.id);
   });
 
-  test("a failed rollback names the leftover staged emoji for manual deletion and keeps the original", async () => {
-    const { discord, store, confirm, original } = await replacement(false);
+  test("a failed rollback keeps the original, and the next sync deletes the staged emoji", async () => {
+    const { discord, store, core, confirm, original } = await replacement(false);
     discord.failNextDeletes(S, new Error("delete failed"), new Error("cleanup failed"));
     const result = await confirm();
     const orphan = discord.emojis(S).find((e) => e.id !== original.id);
@@ -216,7 +216,22 @@ describe("Requested Emote proposal and confirmation", () => {
     );
     const state = await store.load(S);
     expect(state.findManaged("a")?.discordEmojiId).toBe(original.id);
-    expect(state.findManagedByEmoji(orphan.id)).toBeUndefined();
+    expect(state.findManagedByEmoji(orphan.id)).toBeDefined();
+
+    await core.reconcile(S);
+    expect(discord.emojis(S)).toEqual([original]);
+    expect((await store.load(S)).findRequested("a")).toEqual(state.findRequested("a"));
+  });
+
+  test("a failed save after deleting the original keeps the staged replacement", async () => {
+    const { discord, store, confirm, original } = await replacement(false);
+    // The staged upload saves; the original's deletion fails to save once.
+    store.failSavesAfter(1, new Error("save failed"), 1);
+    await expect(confirm()).rejects.toThrow("save failed");
+    const [staged, ...others] = discord.emojis(S);
+    expect(others).toEqual([]);
+    expect(staged?.id).not.toBe(original.id);
+    expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(staged?.id);
   });
 
   test("the replacement is reported under the name it has on Discord", async () => {
