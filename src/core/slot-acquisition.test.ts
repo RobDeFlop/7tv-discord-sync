@@ -83,6 +83,25 @@ describe("Slot acquisition", () => {
     ]);
   });
 
+  test("a sync displaces for a rejected upload once, then leaves the Slot alone", async () => {
+    const { acquire, discord, synced } = setup(49, true);
+    discord.rejectUploadsOf(emote.name);
+    expect(await acquire()).toEqual({ kind: "skipped" });
+    expect(synced.state.problems).toMatchObject([
+      { kind: "pending", sevenTvEmoteId: "victim" },
+      { kind: "rejected", sevenTvEmoteId: emote.id },
+    ]);
+
+    const refill = discord.seedEmoji(S, { name: "Refill", animated: false });
+    const next = new SyncedServer(S, synced.state, discord.emojis(S), discord);
+    next.state.addManagedEmote(new ManagedEmote(refill.id, "refill", "trending", "static"));
+    const again = new SlotAcquisition(new FakeSevenTv());
+    expect(await again.acquire(next, new SyncReport(), { emote, tier: "source" })).toEqual({
+      kind: "skipped",
+    });
+    expect(discord.emojis(S)).toContainEqual(refill);
+  });
+
   test("a taken name is suffixed with feedback and recorded as a problem", async () => {
     const { acquire, synced, report } = setup(1, false, emote.name);
     expect(await acquire()).toEqual({ kind: "placed", name: "Incoming_2" });

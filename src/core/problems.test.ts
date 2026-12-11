@@ -239,3 +239,35 @@ describe("removing a mirrored emote", () => {
     expect(r.feedback.map((f) => f.text)).toEqual(["Removed RR."]);
   });
 });
+
+describe("uploads Discord rejects", () => {
+  test("one rejected Source Set emote does not stop the later ones or Trending Fill", async () => {
+    const { discord, sevenTv, core, emotes, names, problems } = setup();
+    emotes(["a", "b", "c", "t"]);
+    discord.rejectUploadsOf("BB");
+    sevenTv.setEmotes("setA", "Main", ["a", "b", "c"]);
+    sevenTv.setTrending("week", ["b", "t"]);
+    const linked = await core.linkSourceSet(S, userLink);
+    await core.apply(S, new SetTrendingCommand(true));
+    expect(names()).toEqual(["AA", "CC", "TT"]);
+    expect(warnings(linked).map((f) => f.text)).toEqual([
+      "Discord rejected BB, so it was skipped.",
+    ]);
+    expect(await problems()).toMatchObject([{ kind: "rejected", sevenTvEmoteId: "b" }]);
+
+    expect(warnings(await core.reconcile(S))).toEqual([]);
+    expect(await problems()).toHaveLength(1);
+  });
+
+  test("a rejected Requested Emote reports an error to the admin", async () => {
+    const { discord, core, emotes, names } = setup();
+    emotes(["a"]);
+    discord.rejectUploadsOf("AA");
+    const result = await addRequestedEmote(core, S, "a");
+    expect(result.feedback).toContainEqual({
+      level: "error",
+      text: "Discord rejected the upload of AA.",
+    });
+    expect(names()).toEqual([]);
+  });
+});

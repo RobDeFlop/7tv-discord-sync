@@ -6,7 +6,7 @@ import {
   type WriteQueueProgress,
 } from "../domain/index.ts";
 
-/** A write hit Discord's rate limit; the queue waits and retries. */
+/** A write hit Discord's rate limit. */
 export class RateLimitError extends Error {
   public constructor(
     public readonly retryAfterMs: number,
@@ -31,6 +31,7 @@ export abstract class DiscordPort {
     server: ServerId,
     emoji: DiscordEmoji,
   ): Promise<EmojiImage | null>;
+  /** Throws EmojiRejectedError when Discord refuses this image or name. */
   public abstract createEmoji(
     server: ServerId,
     emoji: { name: string; image: EmojiImage },

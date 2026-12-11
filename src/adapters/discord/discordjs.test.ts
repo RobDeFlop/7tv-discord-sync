@@ -1,11 +1,17 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { GatewayIntentBits, RateLimitError as RestRateLimitError, type Guild } from "discord.js";
+import {
+  DiscordAPIError,
+  GatewayIntentBits,
+  RateLimitError as RestRateLimitError,
+  type Guild,
+} from "discord.js";
+import { EmojiRejectedError } from "../../domain/index.ts";
 import { DiscordJsAdapter, DiscordJsGuild } from "./discordjs.ts";
 import { RateLimitError } from "./write-queue.ts";
 import { noOp } from "../../testing/fakes.ts";
 
 function guildWith(emojis: Record<string, unknown>): DiscordJsGuild {
-  return new DiscordJsGuild({ emojis } as unknown as Guild);
+  return new DiscordJsGuild({ id: "server", emojis } as unknown as Guild);
 }
 
 const created = { id: "1", name: "pog", animated: false };
@@ -91,7 +97,7 @@ describe("DiscordJsAdapter.createClient", () => {
 });
 
 describe("DiscordJsGuild rate limits", () => {
-  const limited = () =>
+  const limited = (retryAfter = 4200) =>
     new RestRateLimitError({
       timeToReset: 4200,
       limit: 5,
@@ -101,7 +107,7 @@ describe("DiscordJsGuild rate limits", () => {
       route: "/guilds/:id/emojis",
       majorParameter: "1",
       global: false,
-      retryAfter: 4200,
+      retryAfter,
       sublimitTimeout: 0,
       scope: "user",
     });
@@ -117,6 +123,15 @@ describe("DiscordJsGuild rate limits", () => {
       .catch((e) => e);
     expect(err).toBeInstanceOf(RateLimitError);
     expect(err.retryAfterMs).toBe(4200);
+  });
+
+  test("waits for retryAfter when it is longer than timeToReset", async () => {
+    const guild = guildWith({
+      delete: async () => {
+        throw limited(60_000);
+      },
+    });
+    await expect(guild.deleteEmoji("1")).rejects.toMatchObject({ retryAfterMs: 60_000 });
   });
 
   test("maps rate limits on rename and delete too", async () => {
@@ -158,5 +173,39 @@ describe("DiscordJsGuild rate limits", () => {
       },
     });
     expect(await guild.deleteEmoji("1").catch((e) => e)).toBe(boom);
+  });
+});
+
+describe("DiscordJsGuild rejected uploads", () => {
+  const upload = (status: number, code: number) => {
+    const cause = new DiscordAPIError({ code, message: "no" }, code, status, "POST", "url", {});
+    const guild = guildWith({
+      create: async () => {
+        throw cause;
+      },
+    });
+    const result = guild
+      .createEmoji("pog", { bytes: new Uint8Array(1), animated: false })
+      .catch((error: unknown) => error);
+    return { cause, result };
+  };
+
+  test("maps a refused upload to EmojiRejectedError", async () => {
+    const logged = spyOn(console, "warn").mockImplementation(noOp);
+    try {
+      expect(await upload(400, 50035).result).toBeInstanceOf(EmojiRejectedError);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  test.each([
+    [400, 30008],
+    [400, 30018],
+    [403, 50013],
+    [500, 0],
+  ])("passes status %p code %p through", async (status, code) => {
+    const { cause, result } = upload(status, code);
+    expect(await result).toBe(cause);
   });
 });

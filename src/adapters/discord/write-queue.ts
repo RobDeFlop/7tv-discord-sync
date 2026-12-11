@@ -18,10 +18,13 @@ interface Lane {
   retryingAt: number | null;
 }
 
-/** Serial write queue per key (Server). Retries 429s in the background. */
+/** Serial write queue per key (Server). Retries short 429s; a long one rejects so the caller can pause. */
 export class WriteQueue {
   /** Bounds how long one rate-limited write can hold back the rest of its Server's queue. */
   private static readonly DEFAULT_MAX_ATTEMPTS = 5;
+
+  /** A caller holds the Server lock while the queue sleeps, so longer waits go back to it. */
+  public static readonly MAX_WAIT_MS = 10_000;
 
   private readonly lanes = new Map<string, Lane>();
   private readonly maxAttempts: number;
@@ -72,7 +75,12 @@ export class WriteQueue {
       try {
         return await task();
       } catch (e) {
-        if (!(e instanceof RateLimitError) || n >= this.maxAttempts) throw e;
+        if (
+          !(e instanceof RateLimitError) ||
+          e.retryAfterMs > WriteQueue.MAX_WAIT_MS ||
+          n >= this.maxAttempts
+        )
+          throw e;
         lane.retryingAt = Date.now() + e.retryAfterMs;
         await new Promise<void>((resolve) => setTimeout(resolve, e.retryAfterMs));
         lane.retryingAt = null;
