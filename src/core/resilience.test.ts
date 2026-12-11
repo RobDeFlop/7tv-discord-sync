@@ -170,8 +170,9 @@ describe("state survives unexpected errors", () => {
     sevenTv.setEmotes("setA", "Main", ["a", "b", "c"]);
     await core.linkSourceSet(S, userLink("u1"));
     discord.failDeletesAfter(S, 2, new RateLimitError(20));
-    await core.apply(S, new UnlinkSourceSetCommand(false));
+    const interrupted = await core.apply(S, new UnlinkSourceSetCommand(false));
     expect(discord.emojis(S)).toHaveLength(1);
+    expect(interrupted.feedback.at(-1)?.text).toContain("You do not need to retry.");
 
     discord.failDeletesAfter(S, Infinity, new Error("unused"));
     // Joins the recovery sync the rate limit queued.
