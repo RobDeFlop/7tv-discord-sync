@@ -131,7 +131,7 @@ export class SyncedServer {
   /**
    * Swap a Managed Emote's image: upload the replacement under `stagingName` first so a failed upload leaves the
    * original intact, then delete the original and rename the replacement to `replacement.name`.
-   * An upload failure throws; every later failure is returned, and the report names the emoji as it exists on Discord.
+   * An upload or save failure throws; every later Discord failure is returned, and the report names the emoji as it exists on Discord.
    */
   public async replaceManaged(
     original: ManagedEmote,

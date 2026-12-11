@@ -367,9 +367,14 @@ export class RequestedEmoteProposals {
       return;
     }
     const previous = synced.state.findRequested(emote.id);
-    await synced.removeManaged(original, report, "replaced");
-    // Keep any previous request if neither upload succeeds. Never persist an unplaced crop.
-    if (previous) synced.state.addRequestedEmote(previous);
+    try {
+      await synced.removeManaged(original, report, "replaced");
+    } finally {
+      // Keep any previous request if neither upload succeeds. Never persist an unplaced crop.
+      if (previous) synced.state.addRequestedEmote(previous);
+    }
+    // The deletion's save dropped the request; save it again before the uploads.
+    await synced.save();
     try {
       await synced.place(name, image, identity, report);
     } catch (error) {
