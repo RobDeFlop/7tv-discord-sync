@@ -1,5 +1,6 @@
 import type {
   SevenTvEmote,
+  SevenTvSetId,
   SevenTvUserId,
   ServerId,
   ServerStatus,
@@ -49,6 +50,7 @@ export class SyncCore {
   private readonly lock = new ServerLock();
   private readonly session: ServerSession;
   private readonly allocator: SlotAcquisition;
+  private readonly sourceSetMirror: SourceSetMirror;
   private readonly proposals: RequestedEmoteProposals;
   private readonly scheduler: SyncScheduler;
   private readonly commandTasks = new Set<Promise<unknown>>();
@@ -66,9 +68,10 @@ export class SyncCore {
     this.session = new ServerSession(discord, store);
     this.allocator = new SlotAcquisition(sevenTv);
     this.proposals = new RequestedEmoteProposals(sevenTv, this.allocator);
+    this.sourceSetMirror = new SourceSetMirror(sevenTv, this.allocator);
     const reconciler = new Reconciler(
       new QuotaShrink(),
-      new SourceSetMirror(sevenTv, this.allocator),
+      this.sourceSetMirror,
       new TrendingFill(sevenTv, this.allocator),
     );
     this.scheduler = new SyncScheduler(
@@ -231,17 +234,23 @@ export class SyncCore {
     return this.store.listServers();
   }
 
+  /** The Servers whose linked user switched sets, or has or may have a changed set active. */
   public async serversFollowing(changes: readonly SevenTvChange[]): Promise<ServerId[]> {
     const users = new Set<SevenTvUserId>();
-    let allLinked = false;
+    const sets = new Set<SevenTvSetId>();
     for (const change of changes) {
-      if (change.type === "active-set-switched") users.add(change.userId);
-      else allLinked = true;
+      if (change.type === "set-changed") sets.add(change.setId);
+      else {
+        users.add(change.userId);
+        this.sourceSetMirror.forgetActiveSet(change.userId);
+      }
     }
     const targets: ServerId[] = [];
     for (const server of await this.storedServers()) {
       const linked = (await this.store.load(server)).linkedUserId;
-      if (linked !== null && (allLinked || users.has(linked))) targets.push(server);
+      if (linked === null) continue;
+      if (users.has(linked) || (sets.size > 0 && this.sourceSetMirror.mayMirror(linked, sets)))
+        targets.push(server);
     }
     return targets;
   }
