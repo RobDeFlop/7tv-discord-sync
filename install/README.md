@@ -39,6 +39,8 @@ docker compose -f compose.external.yaml logs -f bot
 
 Only the bot starts. To stop it, run `docker compose -f compose.external.yaml down`. Your database is managed separately.
 
+With either option, containers restart after a crash or a host reboot, unless you stopped them. After a reboot this needs Docker to start on boot (in Docker Desktop, when you sign in). If the bot keeps restarting, read its logs.
+
 Once the bot is online, run `/status` in Discord to check your Server. Global slash commands can take a few minutes to appear the first time.
 
 `/sync`, `/source link`, and `/config trending` queue a sync and update their original private reply with the result. If that reply can no longer be edited, check the configured log channel or the latest sync summary in `/status`.

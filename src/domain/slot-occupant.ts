@@ -1,56 +1,31 @@
 import type { Quota } from "./quota.ts";
-import type { ManagedTier, Tier } from "./tier.ts";
-import type {
-  DiscordEmojiId,
-  ManagedEmoteSnapshot,
-  ReservedSlotSnapshot,
-  SevenTvEmoteId,
-} from "./types.ts";
+import type { ManagedTier } from "./tier.ts";
+import type { DiscordEmojiId, ManagedEmoteSnapshot, SevenTvEmoteId } from "./types.ts";
 
-/** Anything occupying a Slot in a Server's emoji quota. */
+/** A Slot the bot holds. Reserved Slots have no occupant object: the bot never modifies them. */
 export abstract class SlotOccupant {
   protected constructor(
     public readonly discordEmojiId: DiscordEmojiId,
     public readonly quota: Quota,
   ) {}
 
-  /** Precedence, highest first: Reserved Slots, Requested Emotes, Source Set, Trending Fill. */
-  private static readonly RANK: Readonly<Record<Tier, number>> = {
-    reserved: 0,
+  /** Precedence below Reserved Slots, highest first: Requested Emotes, Source Set, Trending Fill. */
+  private static readonly RANK: Readonly<Record<ManagedTier, number>> = {
     requested: 1,
     source: 2,
     trending: 3,
   };
 
-  public abstract get tier(): Tier;
+  public abstract get tier(): ManagedTier;
 
   /** Higher number = lower Precedence = displaced sooner. */
   public get rank(): number {
     return SlotOccupant.RANK[this.tier];
   }
 
-  /** Displacement: only strictly lower Precedence loses its slot. Reserved Slots rank highest, so never. */
+  /** Displacement: only strictly lower Precedence loses its slot. */
   public canBeDisplacedBy(incoming: ManagedTier): boolean {
     return this.rank > SlotOccupant.RANK[incoming];
-  }
-}
-
-/** A slot held by an emoji the bot did not create. Tracked, never modified. */
-export class ReservedSlot extends SlotOccupant {
-  public constructor(discordEmojiId: DiscordEmojiId, quota: Quota) {
-    super(discordEmojiId, quota);
-  }
-
-  public static fromSnapshot(snapshot: ReservedSlotSnapshot): ReservedSlot {
-    return new ReservedSlot(snapshot.discordEmojiId, snapshot.quota);
-  }
-
-  public get tier(): Tier {
-    return "reserved";
-  }
-
-  public toSnapshot(): ReservedSlotSnapshot {
-    return { discordEmojiId: this.discordEmojiId, quota: this.quota };
   }
 }
 

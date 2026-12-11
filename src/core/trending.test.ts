@@ -126,4 +126,56 @@ describe("Trending Fill", () => {
     ).toHaveLength(2);
     expect((await core.status(S)).trending.enabled).toBe(false);
   });
+
+  test("a sync replaces emotes that left the list, even on a full Server", async () => {
+    const { sevenTv, core, emotes, names, fillByHand } = setup();
+    emotes(["a", "b", "c"]);
+    sevenTv.setTrending("week", ["a", "b"]);
+    sevenTv.setTrending("day", ["c", "b"]);
+    fillByHand(false, 2);
+    await core.apply(S, new SetTrendingCommand(true));
+    const result = await core.apply(S, new SetTrendingCommand(true, "day"));
+    expect(errors(result)).toEqual([]);
+    expect(names(false).filter((n) => !n.startsWith("hand"))).toEqual(["BB", "CC"]);
+    expect(result.changes.filter((change) => change.type === "deleted")).toEqual([
+      { type: "deleted", name: "AA", reason: "removed" },
+    ]);
+  });
+
+  test("replacing the list leaves Reserved Slots, Requested and Source Set emotes", async () => {
+    const { discord, sevenTv, core, emotes, names } = setup();
+    emotes(["a", "r", "s", "t"]);
+    discord.seedEmoji(S, { name: "hand", animated: false });
+    sevenTv.setEmotes("setA", "Main", ["s"]);
+    sevenTv.setTrending("week", ["a"]);
+    sevenTv.setTrending("day", ["t"]);
+    await core.linkSourceSet(S, "https://7tv.app/users/u1");
+    await addRequestedEmote(core, S, "r");
+    await core.apply(S, new SetTrendingCommand(true));
+    await core.apply(S, new SetTrendingCommand(true, "day"));
+    expect(names()).toEqual(["RR", "SS", "TT", "hand"]);
+  });
+
+  test("a failed fetch removes nothing", async () => {
+    const { sevenTv, core, emotes, names } = setup();
+    emotes(["a"]);
+    sevenTv.setTrending("week", ["a"]);
+    await core.apply(S, new SetTrendingCommand(true));
+    sevenTv.getTrending = async () => {
+      throw new Error("7TV is down");
+    };
+    await expect(core.reconcile(S)).rejects.toThrow("7TV is down");
+    expect(names()).toEqual(["AA"]);
+  });
+
+  test("an empty list removes nothing and warns", async () => {
+    const { sevenTv, core, emotes, names } = setup();
+    emotes(["a"]);
+    sevenTv.setTrending("week", ["a"]);
+    await core.apply(S, new SetTrendingCommand(true));
+    sevenTv.setTrending("week", []);
+    const result = await core.reconcile(S);
+    expect(names()).toEqual(["AA"]);
+    expect(result.feedback.some((f) => f.level === "warning")).toBe(true);
+  });
 });

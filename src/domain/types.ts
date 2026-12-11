@@ -77,15 +77,9 @@ export interface ManagedEmoteSnapshot {
   quota: Quota;
 }
 
-export interface ReservedSlotSnapshot {
-  discordEmojiId: DiscordEmojiId;
-  quota: Quota;
-}
-
 /** What the Store port persists for one Server. */
 export interface ServerStateSnapshot {
   managedEmotes: ManagedEmoteSnapshot[];
-  reservedSlots: ReservedSlotSnapshot[];
   requestedEmotes: RequestedEmote[];
   linkedUserId: SevenTvUserId | null;
   trending: TrendingSettings;

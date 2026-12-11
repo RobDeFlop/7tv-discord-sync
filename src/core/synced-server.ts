@@ -12,7 +12,7 @@ import {
   type SlotOccupant,
 } from "../domain/index.ts";
 import { logger, Logger, LogLevel } from "../logger.ts";
-import type { DiscordPort } from "../ports/index.ts";
+import type { DiscordPort, StorePort } from "../ports/index.ts";
 
 import type { SyncReport } from "./sync-report.ts";
 
@@ -40,7 +40,7 @@ export type ReplaceOutcome =
   | {
       kind: "kept-original-with-orphan";
       cause: unknown;
-      /** The staged upload that could not be deleted. It is on Discord but unrecorded, so a later load sees a Reserved Slot. */
+      /** The staged upload that could not be deleted. It stays a Managed Emote, so the next sync deletes it. */
       orphan: DiscordEmoji;
       cleanupCause: unknown;
     };
@@ -51,15 +51,24 @@ export type ReplaceOutcome =
  */
 export class SyncedServer {
   private emojis: DiscordEmoji[];
+  private readonly discord: DiscordPort;
+  private readonly store: StorePort;
   private quotaLookup: Promise<ServerQuotas> | undefined;
 
   public constructor(
     public readonly id: ServerId,
     public readonly state: ServerState,
     emojis: ReadonlyArray<DiscordEmoji>,
-    private readonly discord: DiscordPort,
+    ports: { readonly discord: DiscordPort; readonly store: StorePort },
   ) {
     this.emojis = [...emojis];
+    this.discord = ports.discord;
+    this.store = ports.store;
+  }
+
+  /** Every upload and deletion saves before the next Discord write, so an interrupted run keeps ownership. */
+  public save(): Promise<void> {
+    return this.store.save(this.id, this.state);
   }
 
   public findEmojiByName(name: string): DiscordEmoji | undefined {
@@ -104,7 +113,7 @@ export class SyncedServer {
 
   /**
    * Upload an emoji and record it as a Managed Emote in one step: the Discord write,
-   * the ServerState entry, the cleared problem and the `created` change always go together.
+   * the ServerState entry, the cleared problem and the `created` change always go together, then are saved.
    */
   public async place(
     name: string,
@@ -113,14 +122,16 @@ export class SyncedServer {
     report: SyncReport,
   ): Promise<DiscordEmoji> {
     const created = await this.upload(name, image);
-    this.record(created, identity, report);
+    this.own(created, identity);
+    this.announce(created, identity, report);
+    await this.save();
     return created;
   }
 
   /**
    * Swap a Managed Emote's image: upload the replacement under `stagingName` first so a failed upload leaves the
    * original intact, then delete the original and rename the replacement to `replacement.name`.
-   * An upload failure throws; every later failure is returned, and the report names the emoji as it exists on Discord.
+   * An upload or save failure throws; every later Discord failure is returned, and the report names the emoji as it exists on Discord.
    */
   public async replaceManaged(
     original: ManagedEmote,
@@ -130,8 +141,11 @@ export class SyncedServer {
     const { name, image, identity } = replacement;
     const stagingName = uniqueEmoteName("crop_preview", this.emojiNames()).name;
     const staged = await this.upload(stagingName, image);
+    const stagedEmote = this.own(staged, identity);
+    await this.save();
+    const originalEmoji = this.emojiOf(original);
     try {
-      await this.removeManaged(original, report, "replaced");
+      await this.erase(originalEmoji);
     } catch (cause) {
       try {
         await this.erase(staged);
@@ -142,8 +156,12 @@ export class SyncedServer {
         );
         return { kind: "kept-original-with-orphan", cause, orphan: staged, cleanupCause };
       }
+      this.state.removeManagedEmote(stagedEmote);
+      await this.save();
       return { kind: "kept-original", cause };
     }
+    // Outside the try: a failed save after the deletion must not delete the replacement too.
+    await this.release(original, originalEmoji, report, "replaced");
     let emoji = staged;
     let renameFailure: unknown;
     try {
@@ -152,7 +170,7 @@ export class SyncedServer {
     } catch (failure) {
       renameFailure = failure;
     }
-    this.record(emoji, identity, report);
+    this.announce(emoji, identity, report);
     return { kind: "replaced", emoji, renameFailure };
   }
 
@@ -187,17 +205,35 @@ export class SyncedServer {
   ): Promise<DiscordEmoji> {
     const emoji = this.emojiOf(managed);
     await this.erase(emoji);
-    this.state.removeManagedEmote(managed);
-    report.change({ type: "deleted", name: emoji.name, reason });
+    await this.release(managed, emoji, report, reason);
     return emoji;
   }
 
-  /** Record `emoji` as a Managed Emote, reported under the name it has on Discord. */
-  private record(emoji: DiscordEmoji, identity: ManagedIdentity, report: SyncReport): void {
-    this.state.problemLedger.placed(identity.sevenTvEmoteId);
-    this.state.addManagedEmote(
-      new ManagedEmote(emoji.id, identity.sevenTvEmoteId, identity.tier, identity.quota),
+  private async release(
+    managed: ManagedEmote,
+    emoji: DiscordEmoji,
+    report: SyncReport,
+    reason: Extract<Change, { type: "deleted" }>["reason"],
+  ): Promise<void> {
+    this.state.removeManagedEmote(managed);
+    report.change({ type: "deleted", name: emoji.name, reason });
+    await this.save();
+  }
+
+  private own(emoji: DiscordEmoji, identity: ManagedIdentity): ManagedEmote {
+    const managed = new ManagedEmote(
+      emoji.id,
+      identity.sevenTvEmoteId,
+      identity.tier,
+      identity.quota,
     );
+    this.state.addManagedEmote(managed);
+    return managed;
+  }
+
+  /** Report a placed Managed Emote under the name it has on Discord. */
+  private announce(emoji: DiscordEmoji, identity: ManagedIdentity, report: SyncReport): void {
+    this.state.problemLedger.placed(identity.sevenTvEmoteId);
     report.change({
       type: "created",
       name: emoji.name,

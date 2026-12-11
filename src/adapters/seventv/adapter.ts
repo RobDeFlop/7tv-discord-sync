@@ -65,15 +65,18 @@ export interface SevenTvAdapterOptions {
   enableEvents?: boolean;
   /** Polling fallback interval while listeners exist; 0 disables the timer. Default 5 minutes. */
   pollIntervalMs?: number;
+  /** Time limit of one request, including reading its body. Default 30 seconds. */
+  requestTimeoutMs?: number;
 }
 
 /** Sets and users it has looked up are watched for changes while at least one listener exists. */
 export class SevenTvAdapter extends SevenTvPort {
-  private readonly http: typeof fetch;
   /** The previews that pick a crop re-render one emote many times, so a few sources stay in memory. */
   private static readonly SOURCE_CACHE_ENTRIES = 16;
   /** Five minutes, the lifetime of an /emote add preview, after which nobody can pick a crop. */
   private static readonly SOURCE_CACHE_TTL_MS = 300_000;
+  /** 30 seconds: a request that never answers must not keep a shared sync place. */
+  private static readonly DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
   private readonly sourceCache = new Map<
     SevenTvEmoteId,
@@ -89,7 +92,6 @@ export class SevenTvAdapter extends SevenTvPort {
     private readonly opts: SevenTvAdapterOptions = {},
   ) {
     super();
-    this.http = opts.fetch ?? fetch;
   }
 
   public async resolveEmoteLink(link: string): Promise<SevenTvEmote> {
@@ -126,8 +128,9 @@ export class SevenTvAdapter extends SevenTvPort {
 
   public async getTrending(period: TrendingPeriod, limit: number): Promise<SevenTvEmote[]> {
     const out: SevenTvEmote[] = [];
+    // 7TV offsets a page by its size, so every page must ask for the same number.
+    const size = Math.min(SEARCH_PAGE_SIZE, limit);
     for (let page = 1; out.length < limit; page++) {
-      const size = Math.min(SEARCH_PAGE_SIZE, limit - out.length);
       const { items } = await this.searchPage("", CATEGORY[period], false, page, size);
       out.push(...items.map((e) => mapEmote(e)));
       if (items.length < size) break;
@@ -299,29 +302,17 @@ export class SevenTvAdapter extends SevenTvPort {
 
   /** One polling round: re-fetch watched sets/users and emit what changed. Also run by the timer. */
   public async pollOnce(): Promise<void> {
-    for (const [id, before] of [...this.watchedUsers]) {
+    for (const id of [...this.watchedUsers.keys()]) {
       const raw = await this.pollJson("get_user", id, `${API}/users/${id}`, (value) =>
         isApiUser(value),
       );
-      if (!raw) continue;
-      const user = mapUser(raw);
-      if (before === undefined) this.watchedUsers.set(id, user.activeSetId);
-      else if (user.activeSetId !== before) {
-        this.watchedUsers.set(id, user.activeSetId);
-        this.emit({ type: "active-set-switched", userId: id });
-      }
+      if (raw) this.watchUser(mapUser(raw));
     }
-    for (const [id, before] of [...this.watchedSets]) {
+    for (const id of [...this.watchedSets.keys()]) {
       const raw = await this.pollJson("get_set", id, `${API}/emote-sets/${id}`, (value) =>
         isApiSet(value),
       );
-      if (!raw) continue;
-      const sig = SevenTvAdapter.signature(mapSet(raw));
-      if (before === "") this.watchedSets.set(id, sig);
-      else if (sig !== before) {
-        this.watchedSets.set(id, sig);
-        this.emit({ type: "set-changed", setId: id });
-      }
+      if (raw) this.watchSet(mapSet(raw));
     }
   }
 
@@ -342,14 +333,22 @@ export class SevenTvAdapter extends SevenTvPort {
     }
   }
 
+  // A lookup can see a change before the EventAPI or a poll does, so it reports the change itself:
+  // only the Servers of that user or set sync, and no later change would catch up the others.
   private watchUser(user: SevenTvUser): void {
+    const before = this.watchedUsers.get(user.id);
     this.watchedUsers.set(user.id, user.activeSetId);
     this.events?.watch("user.update", user.id);
+    if (before !== undefined && before !== user.activeSetId)
+      this.emit({ type: "active-set-switched", userId: user.id });
   }
 
   private watchSet(set: SevenTvEmoteSet): void {
-    this.watchedSets.set(set.id, SevenTvAdapter.signature(set));
+    const before = this.watchedSets.get(set.id);
+    const signature = SevenTvAdapter.signature(set);
+    this.watchedSets.set(set.id, signature);
     this.events?.watch("emote_set.update", set.id);
+    if (before && before !== signature) this.emit({ type: "set-changed", setId: set.id });
   }
 
   private startWatching(): void {
@@ -395,6 +394,13 @@ export class SevenTvAdapter extends SevenTvPort {
       this.watchedUsers.set(d.objectId, undefined);
       this.emit({ type: "active-set-switched", userId: d.objectId });
     }
+  }
+
+  private http(url: string, init?: RequestInit): Promise<Response> {
+    const signal = AbortSignal.timeout(
+      this.opts.requestTimeoutMs ?? SevenTvAdapter.DEFAULT_REQUEST_TIMEOUT_MS,
+    );
+    return (this.opts.fetch ?? fetch)(url, { ...init, signal });
   }
 
   /** GET JSON; 400/404 mean "no such thing" and give null, anything else non-OK throws. */

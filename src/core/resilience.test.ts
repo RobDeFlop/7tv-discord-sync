@@ -5,6 +5,7 @@ import {
   SyncCore,
   UnlinkSourceSetCommand,
 } from "./index.ts";
+import { RateLimitError } from "../ports/index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 
 const S = "server-1";
@@ -131,6 +132,55 @@ describe("state survives unexpected errors", () => {
     expect((await store.load(S)).managedEmotes).toHaveLength(3);
   });
 
+  test("a sync killed after some uploads creates no duplicates next time", async () => {
+    const { discord, sevenTv, store, core, emotes } = setup();
+    emotes(["a", "b", "c"]);
+    sevenTv.setEmotes("setA", "Main", ["a", "b", "c"]);
+    const create = discord.createEmoji.bind(discord);
+    const killed = spyOn(discord, "createEmoji").mockImplementation(async (server, emoji) => {
+      if (discord.emojis(server).length < 2) return create(server, emoji);
+      // No save works from here on, as if the process died before the third upload.
+      store.failSavesAfter(0, new Error("killed"));
+      throw new Error("killed");
+    });
+    await expect(core.linkSourceSet(S, userLink("u1"))).rejects.toThrow("killed");
+
+    killed.mockRestore();
+    store.allowSaves();
+    await core.reconcile(S);
+    expect(discord.emojis(S).map((e) => e.name)).toEqual(["AA", "BB", "CC"]);
+  });
+
+  test("a save failing partway stops the writes and the next sync creates no duplicates", async () => {
+    const { discord, sevenTv, store, core, emotes } = setup();
+    emotes(["a", "b", "c"]);
+    sevenTv.setEmotes("setA", "Main", ["a", "b", "c"]);
+    // The link and the first upload save; the second upload's save fails once.
+    store.failSavesAfter(2, new Error("save failed"), 1);
+    await expect(core.linkSourceSet(S, userLink("u1"))).rejects.toThrow("save failed");
+    expect(discord.emojis(S).map((e) => e.name)).toEqual(["AA", "BB"]);
+
+    await core.reconcile(S);
+    expect(discord.emojis(S).map((e) => e.name)).toEqual(["AA", "BB", "CC"]);
+  });
+
+  test("a rate-limited unlink-and-delete is finished by the next sync", async () => {
+    const { discord, sevenTv, store, core, emotes } = setup();
+    emotes(["a", "b", "c"]);
+    sevenTv.setEmotes("setA", "Main", ["a", "b", "c"]);
+    await core.linkSourceSet(S, userLink("u1"));
+    discord.failDeletesAfter(S, 2, new RateLimitError(20));
+    const interrupted = await core.apply(S, new UnlinkSourceSetCommand(false));
+    expect(discord.emojis(S)).toHaveLength(1);
+    expect(interrupted.feedback.at(-1)?.text).toContain("You do not need to retry.");
+
+    discord.failDeletesAfter(S, Infinity, new Error("unused"));
+    // Joins the recovery sync the rate limit queued.
+    await core.reconcile(S);
+    expect(discord.emojis(S)).toEqual([]);
+    expect((await store.load(S)).managedEmotes).toEqual([]);
+  });
+
   test("Trending Fill persists Managed Emotes created before an upload fails", async () => {
     const { discord, sevenTv, core, emotes } = setup();
     emotes(["a", "b"]);
@@ -148,7 +198,7 @@ describe("state survives unexpected errors", () => {
     discord.failDeletesAfter(S, 1, new Error("delete failed"));
     await expect(core.apply(S, new UnlinkSourceSetCommand(false))).rejects.toThrow("delete failed");
     expect((await store.load(S)).toSnapshot()).toMatchObject({
-      linkedUserId: "u1",
+      linkedUserId: null,
       managedEmotes: [expect.objectContaining({ sevenTvEmoteId: "b", tier: "source" })],
     });
   });
@@ -161,12 +211,11 @@ describe("state survives unexpected errors", () => {
     const departed = discord.emojis(S).find((emoji) => emoji.name === "BB");
     if (!departed) throw new Error("Expected a second Managed Emote");
     discord.removeEmojiByHand(S, departed.id);
-    const reserved = discord.seedEmoji(S, { name: "admin", animated: false });
+    discord.seedEmoji(S, { name: "admin", animated: false });
     discord.failDeletesAfter(S, 0, new Error("delete failed"));
     await expect(core.removeEmote(S, "AA")).rejects.toThrow("delete failed");
     expect((await store.load(S)).toSnapshot()).toMatchObject({
       managedEmotes: [expect.objectContaining({ sevenTvEmoteId: "a", tier: "source" })],
-      reservedSlots: [expect.objectContaining({ discordEmojiId: reserved.id })],
     });
   });
 
@@ -175,12 +224,11 @@ describe("state survives unexpected errors", () => {
     emotes(["a"]);
     sevenTv.setEmotes("setA", "Main", ["a"]);
     await core.linkSourceSet(S, userLink("u1"));
-    const reserved = discord.seedEmoji(S, { name: "admin", animated: false });
+    discord.seedEmoji(S, { name: "admin", animated: false });
     await core.apply(S, new ConfigureLogChannelCommand("log"));
     expect((await store.load(S)).toSnapshot()).toMatchObject({
       logChannelId: "log",
       managedEmotes: [expect.objectContaining({ sevenTvEmoteId: "a", tier: "source" })],
-      reservedSlots: [expect.objectContaining({ discordEmojiId: reserved.id })],
     });
   });
 

@@ -395,7 +395,20 @@ export class FakeStore extends StorePort {
     return snapshot ? ServerState.fromSnapshot(structuredClone(snapshot)) : ServerState.empty();
   }
 
+  private saveFailure: { successes: number; failures: number; error: Error } | undefined;
+
+  /** Let `successes` more saves work, then make the next `failures` saves fail with `error`. */
+  public failSavesAfter(successes: number, error: Error, failures = Infinity): void {
+    this.saveFailure = { successes, failures, error };
+  }
+
+  public allowSaves(): void {
+    this.saveFailure = undefined;
+  }
+
   public async save(server: ServerId, state: ServerState): Promise<void> {
+    const failure = this.saveFailure;
+    if (failure && failure.successes-- <= 0 && failure.failures-- > 0) throw failure.error;
     this.snapshots.set(server, structuredClone(state.toSnapshot()));
   }
 

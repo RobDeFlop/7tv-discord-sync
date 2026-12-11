@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { SquareCropWindow } from "../domain/index.ts";
@@ -93,7 +93,7 @@ describe("Requested Emote proposal and confirmation", () => {
     const state = await store.load(S);
     expect(state.requestedEmotes).toEqual([]);
     expect(state.findManaged("a")?.tier).toBe("source");
-    expect(state.reservedSlots.map((r) => r.discordEmojiId)).toEqual([reserved.id]);
+    expect(state.findManagedByEmoji(reserved.id)).toBeUndefined();
   });
 
   async function replacement(atQuota: boolean, over = 0) {
@@ -201,8 +201,8 @@ describe("Requested Emote proposal and confirmation", () => {
     expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(original.id);
   });
 
-  test("a failed rollback names the leftover staged emoji for manual deletion and keeps the original", async () => {
-    const { discord, store, confirm, original } = await replacement(false);
+  test("a failed rollback keeps the original, and the next sync deletes the staged emoji", async () => {
+    const { discord, store, core, confirm, original } = await replacement(false);
     discord.failNextDeletes(S, new Error("delete failed"), new Error("cleanup failed"));
     const result = await confirm();
     const orphan = discord.emojis(S).find((e) => e.id !== original.id);
@@ -216,7 +216,49 @@ describe("Requested Emote proposal and confirmation", () => {
     );
     const state = await store.load(S);
     expect(state.findManaged("a")?.discordEmojiId).toBe(original.id);
-    expect(state.findManagedByEmoji(orphan.id)).toBeUndefined();
+    expect(state.findManagedByEmoji(orphan.id)).toBeDefined();
+
+    await core.reconcile(S);
+    expect(discord.emojis(S)).toEqual([original]);
+    expect((await store.load(S)).findRequested("a")).toEqual(state.findRequested("a"));
+  });
+
+  test("a failed save after deleting the original keeps the staged replacement", async () => {
+    const { discord, store, confirm, original } = await replacement(false);
+    // The staged upload saves; the original's deletion fails to save once.
+    store.failSavesAfter(1, new Error("save failed"), 1);
+    await expect(confirm()).rejects.toThrow("save failed");
+    const [staged, ...others] = discord.emojis(S);
+    expect(others).toEqual([]);
+    expect(staged?.id).not.toBe(original.id);
+    expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(staged?.id);
+  });
+
+  test.each([false, true])(
+    "a failed save after a delete-first upload stops the run (restoring: %p)",
+    async (restoring) => {
+      const { discord, store, confirm, original } = await replacement(true);
+      if (restoring) discord.failNextCreates(S, new Error("upload failed"));
+      // The deletion and the request save; the upload's save fails once.
+      store.failSavesAfter(2, new Error("save failed"), 1);
+      await expect(confirm()).rejects.toThrow("save failed");
+      const placed = discord.emojis(S).find((e) => e.name === "AA");
+      expect(placed?.id).not.toBe(original.id);
+      expect((await store.load(S)).findManaged("a")?.discordEmojiId).toBe(placed?.id);
+    },
+  );
+
+  test("a process killed during a delete-first upload keeps the saved request", async () => {
+    const { core, discord, store, confirm, prepare } = await replacement(true);
+    await core.addEmote(S, await prepare());
+    const request = (await store.load(S)).findRequested("a");
+    expect(request).toBeDefined();
+    spyOn(discord, "createEmoji").mockImplementation(async () => {
+      store.failSavesAfter(0, new Error("killed"));
+      throw new Error("killed");
+    });
+    await expect(confirm()).rejects.toThrow("killed");
+    expect((await store.load(S)).findRequested("a")).toEqual(request);
   });
 
   test("the replacement is reported under the name it has on Discord", async () => {

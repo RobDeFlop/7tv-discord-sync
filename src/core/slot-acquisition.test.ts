@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DisplacementError, ManagedEmote, ServerState } from "../domain/index.ts";
 import { DiscordPort, RateLimitError } from "../ports/index.ts";
-import { FakeDiscord, FakeSevenTv } from "../testing/fakes.ts";
+import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { SlotAcquisition } from "./slot-acquisition.ts";
 import { SyncedServer } from "./synced-server.ts";
 import { SyncReport } from "./sync-report.ts";
@@ -35,14 +35,22 @@ function setup(reserved: number, withVictim = false, seed: Seed = {}) {
   }
   const emojis = discord.emojis(S);
   state.syncOwnership(emojis);
-  const synced = new SyncedServer(S, state, emojis, discord);
+  const store = new FakeStore();
+  const synced = new SyncedServer(S, state, emojis, { discord, store });
   const report = new SyncReport();
   const acquisition = new SlotAcquisition(sevenTv);
   const acquire = () => acquisition.acquire(synced, report, { emote, tier: "source" });
-  return { discord, sevenTv, synced, report, acquisition, acquire };
+  return { discord, sevenTv, store, synced, report, acquisition, acquire };
 }
 
 describe("Slot acquisition", () => {
+  test("a failed save after a Displacement upload is not reported as a failed upload", async () => {
+    const { acquire, store, synced } = setup(49, true);
+    store.failSavesAfter(1, new Error("save failed"));
+    await expect(acquire()).rejects.toThrow("save failed");
+    expect(synced.state.problems).toEqual([]);
+  });
+
   test("an entirely Reserved quota stays untouched and the Source Set candidate is pending", async () => {
     const { acquire, discord, sevenTv } = setup(50);
     const before = discord.emojis(S);

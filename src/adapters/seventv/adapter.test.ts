@@ -232,7 +232,7 @@ describe("trending", () => {
       },
     });
     let n = 0;
-    const calls: { variables: { page: number } }[] = [];
+    const calls: { variables: { page: number; limit: number } }[] = [];
     const fetchFn = (async (_u: string, init?: RequestInit) => {
       calls.push(JSON.parse(String(defined(init).body)));
       return Response.json(page(++n));
@@ -248,6 +248,7 @@ describe("trending", () => {
     const emotes = await adapter.getTrending("day", 150);
     expect(emotes).toHaveLength(150);
     expect(calls.map((c) => c.variables.page)).toEqual([1, 2]);
+    expect(calls.map((c) => c.variables.limit)).toEqual([100, 100]);
   });
 });
 
@@ -424,4 +425,66 @@ describe("downloadImage", () => {
       expect(calls).toHaveLength(4);
     });
   });
+});
+
+describe("time limit", () => {
+  /** Never answers; like the real fetch, it only rejects once the signal aborts. */
+  const hanging = ((_url: string, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    })) as typeof fetch;
+
+  const adapterWith = (fetchFn: typeof fetch) =>
+    new SevenTvAdapter(new FakeImagePipeline(), {
+      fetch: fetchFn,
+      enableEvents: false,
+      pollIntervalMs: 0,
+      requestTimeoutMs: 10,
+    });
+
+  test("an API or search request that never answers fails", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(noOp);
+    try {
+      const adapter = adapterWith(hanging);
+      await expect(adapter.getUser(USER_ID)).rejects.toBeInstanceOf(SevenTvRequestError);
+      await expect(adapter.getTrending("day", 1)).rejects.toBeInstanceOf(SevenTvSearchError);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("an image download that never answers is retryable", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(noOp);
+    try {
+      const adapter = adapterWith(((url: string, init?: RequestInit) =>
+        url === `${API}/emotes/${EMOTE_ID}`
+          ? Promise.resolve(Response.json(animatedEmote))
+          : hanging(url, init)) as typeof fetch);
+      expect(await adapter.downloadImage(EMOTE_ID)).toEqual({ ok: false, reason: "retryable" });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+test("a lookup that sees a change before the EventAPI or a poll reports it", async () => {
+  const routes: Record<string, unknown> = {
+    [`${API}/users/${USER_ID}`]: sevenTvUser,
+    [`${API}/emote-sets/${SET_ID}`]: emoteSet,
+  };
+  const { adapter } = setup(routes);
+  const changes: unknown[] = [];
+  const unsubscribe = adapter.subscribe((change) => changes.push(change));
+  await adapter.getUser(USER_ID);
+  await adapter.getSet(SET_ID);
+  expect(changes).toEqual([]);
+  routes[`${API}/users/${USER_ID}`] = userWithoutSet;
+  routes[`${API}/emote-sets/${SET_ID}`] = { ...emoteSet, emotes: [] };
+  await adapter.getUser(USER_ID);
+  await adapter.getSet(SET_ID);
+  expect(changes).toEqual([
+    { type: "active-set-switched", userId: USER_ID },
+    { type: "set-changed", setId: SET_ID },
+  ]);
+  unsubscribe();
 });
