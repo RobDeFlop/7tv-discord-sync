@@ -142,7 +142,7 @@ test("sync retries keep partial writes, update joined observers, and do not bloc
 
     discord.seedEmoji("b", { name: "manual", animated: false });
     await core.reconcile("b");
-    expect((await store.load("b")).toSnapshot().reservedSlots).toHaveLength(1);
+    expect(await store.listServers()).toContain("b");
     const joined = core.reconcile("a", async (_server, update) => {
       second.push(update);
     });

@@ -1,11 +1,6 @@
 import type { Quota } from "./quota.ts";
 import type { ManagedTier, Tier } from "./tier.ts";
-import type {
-  DiscordEmojiId,
-  ManagedEmoteSnapshot,
-  ReservedSlotSnapshot,
-  SevenTvEmoteId,
-} from "./types.ts";
+import type { DiscordEmojiId, ManagedEmoteSnapshot, SevenTvEmoteId } from "./types.ts";
 
 /** Anything occupying a Slot in a Server's emoji quota. */
 export abstract class SlotOccupant {
@@ -29,28 +24,9 @@ export abstract class SlotOccupant {
     return SlotOccupant.RANK[this.tier];
   }
 
-  /** Displacement: only strictly lower Precedence loses its slot. Reserved Slots rank highest, so never. */
+  /** Displacement: only strictly lower Precedence loses its slot. */
   public canBeDisplacedBy(incoming: ManagedTier): boolean {
     return this.rank > SlotOccupant.RANK[incoming];
-  }
-}
-
-/** A slot held by an emoji the bot did not create. Tracked, never modified. */
-export class ReservedSlot extends SlotOccupant {
-  public constructor(discordEmojiId: DiscordEmojiId, quota: Quota) {
-    super(discordEmojiId, quota);
-  }
-
-  public static fromSnapshot(snapshot: ReservedSlotSnapshot): ReservedSlot {
-    return new ReservedSlot(snapshot.discordEmojiId, snapshot.quota);
-  }
-
-  public get tier(): Tier {
-    return "reserved";
-  }
-
-  public toSnapshot(): ReservedSlotSnapshot {
-    return { discordEmojiId: this.discordEmojiId, quota: this.quota };
   }
 }
 

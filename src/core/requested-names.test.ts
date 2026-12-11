@@ -93,7 +93,7 @@ describe("Requested Emote proposal and confirmation", () => {
     const state = await store.load(S);
     expect(state.requestedEmotes).toEqual([]);
     expect(state.findManaged("a")?.tier).toBe("source");
-    expect(state.reservedSlots.map((r) => r.discordEmojiId)).toEqual([reserved.id]);
+    expect(state.findManagedByEmoji(reserved.id)).toBeUndefined();
   });
 
   async function replacement(atQuota: boolean, over = 0) {

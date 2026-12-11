@@ -19,7 +19,6 @@ export interface EmbedCard {
 /** Discord rejects an embed with more characters than this in total. */
 export const EMBED_MAX_TOTAL = 6000;
 export const EMBED_MAX_DESCRIPTION = 4096;
-export const EMBED_MAX_FIELD_VALUE = 1024;
 const MAX_TITLE = 256;
 const FOOTER = "7TV Discord Sync";
 const BAR_WIDTH = 10;
