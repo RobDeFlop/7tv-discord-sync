@@ -41,9 +41,13 @@ export class DiscordAdapter extends DiscordPort {
 
   public createEmoji(
     server: ServerId,
-    emoji: { name: string; image: EmojiImage },
+    emoji: { name: string; image: EmojiImage; waitOutRateLimit?: boolean },
   ): Promise<DiscordEmoji> {
-    return this.write(server, (g) => g.createEmoji(emoji.name, emoji.image));
+    return this.write(
+      server,
+      (g) => g.createEmoji(emoji.name, emoji.image),
+      emoji.waitOutRateLimit,
+    );
   }
 
   public renameEmoji(server: ServerId, emojiId: string, name: string): Promise<void> {
@@ -54,12 +58,20 @@ export class DiscordAdapter extends DiscordPort {
     return this.write(server, (g) => g.deleteEmoji(emojiId));
   }
 
-  private write<T>(server: ServerId, op: (guild: GuildGateway) => Promise<T>): Promise<T> {
-    return this.queue.enqueue(server, async () => {
-      const guild = await this.guilds.getGuild(server);
-      if (!(await guild.canManageExpressions())) throw new MissingPermissionError(server);
-      return op(guild);
-    });
+  private write<T>(
+    server: ServerId,
+    op: (guild: GuildGateway) => Promise<T>,
+    waitOut?: boolean,
+  ): Promise<T> {
+    return this.queue.enqueue(
+      server,
+      async () => {
+        const guild = await this.guilds.getGuild(server);
+        if (!(await guild.canManageExpressions())) throw new MissingPermissionError(server);
+        return op(guild);
+      },
+      waitOut,
+    );
   }
 }
 

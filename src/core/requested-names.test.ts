@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { SquareCropWindow } from "../domain/index.ts";
@@ -270,6 +270,24 @@ describe("Requested Emote proposal and confirmation", () => {
     const { confirm, discord, original } = await replacement(true);
     discord.forgetEmojiImage(original.id);
     expect((await confirm()).feedback[0]?.text).toContain("No emoji was deleted");
+    expect(discord.emojis(S)).toContainEqual(original);
+  });
+
+  test("uploads that follow the delete wait out long rate limits", async () => {
+    const { confirm, discord } = await replacement(true);
+    discord.failNextCreates(S, new Error("upload failed"));
+    const create = spyOn(discord, "createEmoji");
+    await confirm();
+    expect(create.mock.calls.map(([, emoji]) => emoji.waitOutRateLimit)).toEqual([true, true]);
+  });
+
+  test("a rejected staged upload is reported under the emote's name", async () => {
+    const { confirm, discord, original } = await replacement(false);
+    discord.rejectUploadsOf("crop_preview");
+    expect((await confirm()).feedback).toContainEqual({
+      level: "error",
+      text: "Discord rejected the upload of AA.",
+    });
     expect(discord.emojis(S)).toContainEqual(original);
   });
 

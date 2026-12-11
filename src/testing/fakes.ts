@@ -173,7 +173,7 @@ export class FakeDiscord extends DiscordPort {
 
   public async createEmoji(
     id: ServerId,
-    emoji: { name: string; image: EmojiImage },
+    emoji: { name: string; image: EmojiImage; waitOutRateLimit?: boolean },
   ): Promise<DiscordEmoji> {
     const s = this.server(id);
     this.assertCanManage(id);

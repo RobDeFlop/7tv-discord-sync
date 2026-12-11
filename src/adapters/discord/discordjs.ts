@@ -73,13 +73,22 @@ export class DiscordJsGuild extends GuildGateway {
     });
   }
 
-  /** A full quota is also a 400, but says nothing about this emote. */
+  /**
+   * Codes that blame this name or image. Other 400s (a full quota, a disabled feature) would repeat
+   * for every emote, and a sync that skips them could displace one Managed Emote per upload.
+   */
+  private static readonly REJECTED_UPLOAD_CODES = new Set<number | string>([
+    RESTJSONErrorCodes.InvalidFormBodyOrContentType,
+    RESTJSONErrorCodes.FileUploadedExceedsMaximumSize,
+    RESTJSONErrorCodes.InvalidFileUploaded,
+    RESTJSONErrorCodes.FailedToResizeAssetBelowTheMaximumSize,
+  ]);
+
   private static isRejectedUpload(error: unknown): boolean {
     return (
       error instanceof DiscordAPIError &&
       error.status === constants.HTTP_STATUS_BAD_REQUEST &&
-      error.code !== RESTJSONErrorCodes.MaximumNumberOfEmojisReached &&
-      error.code !== RESTJSONErrorCodes.MaximumNumberOfAnimatedEmojisReached
+      DiscordJsGuild.REJECTED_UPLOAD_CODES.has(error.code)
     );
   }
 

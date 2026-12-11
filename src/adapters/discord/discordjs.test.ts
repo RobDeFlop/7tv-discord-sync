@@ -202,6 +202,7 @@ describe("DiscordJsGuild rejected uploads", () => {
   test.each([
     [400, 30008],
     [400, 30018],
+    [400, 40006],
     [403, 50013],
     [500, 0],
   ])("passes status %p code %p through", async (status, code) => {

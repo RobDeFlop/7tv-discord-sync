@@ -1,5 +1,6 @@
 import {
   uniqueEmoteName,
+  EmojiRejectedError,
   ManagedEmote,
   ServerQuotas,
   type Change,
@@ -111,8 +112,9 @@ export class SyncedServer {
     image: EmojiImage,
     identity: ManagedIdentity,
     report: SyncReport,
+    waitOutRateLimit = false,
   ): Promise<DiscordEmoji> {
-    const created = await this.upload(name, image);
+    const created = await this.upload(name, image, waitOutRateLimit);
     this.record(created, identity, report);
     return created;
   }
@@ -129,7 +131,11 @@ export class SyncedServer {
   ): Promise<ReplaceOutcome> {
     const { name, image, identity } = replacement;
     const stagingName = uniqueEmoteName("crop_preview", this.emojiNames()).name;
-    const staged = await this.upload(stagingName, image);
+    const staged = await this.upload(stagingName, image).catch((error: unknown) => {
+      // The admin knows the emote by its name, not the staging one.
+      if (error instanceof EmojiRejectedError) throw new EmojiRejectedError(name, { cause: error });
+      throw error;
+    });
     try {
       await this.removeManaged(original, report, "replaced");
     } catch (cause) {
@@ -207,8 +213,12 @@ export class SyncedServer {
     });
   }
 
-  private async upload(name: string, image: EmojiImage): Promise<DiscordEmoji> {
-    const created = await this.discord.createEmoji(this.id, { name, image });
+  private async upload(
+    name: string,
+    image: EmojiImage,
+    waitOutRateLimit = false,
+  ): Promise<DiscordEmoji> {
+    const created = await this.discord.createEmoji(this.id, { name, image, waitOutRateLimit });
     this.emojis = [...this.emojis, created];
     return created;
   }
