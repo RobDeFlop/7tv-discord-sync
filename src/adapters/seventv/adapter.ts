@@ -30,6 +30,9 @@ import {
 /** Five minutes: polling only backs up the EventAPI, so it stays light on 7TV. */
 const DEFAULT_POLL_INTERVAL_MS = 300_000;
 
+/** 30 seconds: a request that never answers must not keep a shared sync place. */
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+
 const API = "https://7tv.io/v3";
 const SEARCH_PAGE_SIZE = 100;
 const CATEGORY: Record<TrendingPeriod, string> = {
@@ -65,11 +68,12 @@ export interface SevenTvAdapterOptions {
   enableEvents?: boolean;
   /** Polling fallback interval while listeners exist; 0 disables the timer. Default 5 minutes. */
   pollIntervalMs?: number;
+  /** Time limit of one request, including reading its body. Default 30 seconds. */
+  requestTimeoutMs?: number;
 }
 
 /** Sets and users it has looked up are watched for changes while at least one listener exists. */
 export class SevenTvAdapter extends SevenTvPort {
-  private readonly http: typeof fetch;
   /** The previews that pick a crop re-render one emote many times, so a few sources stay in memory. */
   private static readonly SOURCE_CACHE_ENTRIES = 16;
   /** Five minutes, the lifetime of an /emote add preview, after which nobody can pick a crop. */
@@ -89,7 +93,6 @@ export class SevenTvAdapter extends SevenTvPort {
     private readonly opts: SevenTvAdapterOptions = {},
   ) {
     super();
-    this.http = opts.fetch ?? fetch;
   }
 
   public async resolveEmoteLink(link: string): Promise<SevenTvEmote> {
@@ -342,14 +345,22 @@ export class SevenTvAdapter extends SevenTvPort {
     }
   }
 
+  // A lookup can see a change before the EventAPI or a poll does, so it reports the change itself:
+  // only the Servers of that user or set sync, and no later change would catch up the others.
   private watchUser(user: SevenTvUser): void {
+    const before = this.watchedUsers.get(user.id);
     this.watchedUsers.set(user.id, user.activeSetId);
     this.events?.watch("user.update", user.id);
+    if (before !== undefined && before !== user.activeSetId)
+      this.emit({ type: "active-set-switched", userId: user.id });
   }
 
   private watchSet(set: SevenTvEmoteSet): void {
-    this.watchedSets.set(set.id, SevenTvAdapter.signature(set));
+    const before = this.watchedSets.get(set.id);
+    const signature = SevenTvAdapter.signature(set);
+    this.watchedSets.set(set.id, signature);
     this.events?.watch("emote_set.update", set.id);
+    if (before && before !== signature) this.emit({ type: "set-changed", setId: set.id });
   }
 
   private startWatching(): void {
@@ -395,6 +406,11 @@ export class SevenTvAdapter extends SevenTvPort {
       this.watchedUsers.set(d.objectId, undefined);
       this.emit({ type: "active-set-switched", userId: d.objectId });
     }
+  }
+
+  private http(url: string, init?: RequestInit): Promise<Response> {
+    const signal = AbortSignal.timeout(this.opts.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS);
+    return (this.opts.fetch ?? fetch)(url, { ...init, signal });
   }
 
   /** GET JSON; 400/404 mean "no such thing" and give null, anything else non-OK throws. */

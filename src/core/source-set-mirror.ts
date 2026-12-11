@@ -1,4 +1,4 @@
-import type { SevenTvEmote, SevenTvEmoteId } from "../domain/index.ts";
+import type { SevenTvEmote, SevenTvEmoteId, SevenTvSetId, SevenTvUserId } from "../domain/index.ts";
 import type { SevenTvPort } from "../ports/index.ts";
 import type { SlotAcquisition } from "./slot-acquisition.ts";
 import type { SyncReport } from "./sync-report.ts";
@@ -9,10 +9,23 @@ import type { SyncedServer } from "./synced-server.ts";
  * Emotes), rename what was renamed, add what is new in set order.
  */
 export class SourceSetMirror {
+  /** Each linked user's active set as last looked up; a missing user is unknown. */
+  private readonly activeSets = new Map<SevenTvUserId, SevenTvSetId | null>();
+
   public constructor(
     private readonly sevenTv: SevenTvPort,
     private readonly allocator: SlotAcquisition,
   ) {}
+
+  /** Whether a change of these sets can affect the user's Servers. An unknown active set can. */
+  public mayMirror(user: SevenTvUserId, sets: ReadonlySet<SevenTvSetId>): boolean {
+    const active = this.activeSets.get(user);
+    return active === undefined || (active !== null && sets.has(active));
+  }
+
+  public forgetActiveSet(user: SevenTvUserId): void {
+    this.activeSets.delete(user);
+  }
 
   public async run(synced: SyncedServer, report: SyncReport): Promise<void> {
     const { state } = synced;
@@ -21,6 +34,8 @@ export class SourceSetMirror {
       return;
     }
 
+    // A failed lookup must leave the active set unknown, not outdated.
+    this.forgetActiveSet(state.linkedUserId);
     const user = await this.sevenTv.getUser(state.linkedUserId);
     if (!user) {
       report.say(
@@ -29,6 +44,7 @@ export class SourceSetMirror {
       );
       return;
     }
+    this.activeSets.set(state.linkedUserId, user.activeSetId);
     const set = user.activeSetId ? await this.sevenTv.getSet(user.activeSetId) : null;
     if (user.activeSetId && !set) {
       report.say(

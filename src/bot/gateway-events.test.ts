@@ -8,6 +8,7 @@ import { FeedbackRouter } from "./feedback-router.ts";
 import { GatewayEvents } from "./gateway-events.ts";
 import { logger, Logger, LogLevel } from "../logger.ts";
 import { FakeLogChannel, FakeServers } from "../testing/bot-fakes.ts";
+import type { SevenTvChange } from "../ports/index.ts";
 import { defined } from "../testing/assert.ts";
 
 const A = "server-a";
@@ -117,7 +118,67 @@ describe("server events", () => {
 });
 
 describe("7TV changes", () => {
-  test("a Source Set change reconciles every Server with a linked user", async () => {
+  /** A mirrors u1's setA, B mirrors u2's setB. `synced` lists the Servers a change reconciled. */
+  async function twoSources() {
+    const context = setup();
+    const { discord, sevenTv, events, link, core } = context;
+    sevenTv.addUser({ id: "u2", username: "other", activeSetId: "setB" });
+    sevenTv.setEmotes("setB", "B", []);
+    await link(A);
+    await core.linkSourceSet(B, "https://7tv.app/users/u2");
+    const list = spyOn(discord, "listEmojis");
+    const synced = async (change: SevenTvChange) => {
+      list.mockClear();
+      await events.sevenTvChanged(change);
+      return list.mock.calls.map(([server]) => server).sort();
+    };
+    return { ...context, synced };
+  }
+
+  test("a set change reconciles only the Servers that mirror that set", async () => {
+    const { synced } = await twoSources();
+    expect(await synced({ type: "set-changed", setId: "setA" })).toEqual([A]);
+    expect(await synced({ type: "set-changed", setId: "setB" })).toEqual([B]);
+    expect(await synced({ type: "set-changed", setId: "unused" })).toEqual([]);
+  });
+
+  test("a Server whose active set is not yet known is not missed", async () => {
+    const { store, events, names } = setup();
+    const state = await store.load(A);
+    state.linkUser("u1");
+    await store.save(A, state);
+    await events.sevenTvChanged({ type: "set-changed", setId: "setA" });
+    expect(names(A)).toEqual(["Pog"]);
+  });
+
+  test("after a switch whose sync failed, a change of the new set still reconciles", async () => {
+    const { sevenTv, synced } = await twoSources();
+    sevenTv.setEmotes("setC", "C", []);
+    sevenTv.setActiveSet("u1", "setC");
+    const lookup = spyOn(sevenTv, "getUser").mockRejectedValueOnce(new Error("7TV is down"));
+    const errors = spyOn(console, "error").mockImplementation(noOp);
+    try {
+      expect(await synced({ type: "active-set-switched", userId: "u1" })).toEqual([A]);
+      expect(await synced({ type: "set-changed", setId: "setC" })).toEqual([A]);
+    } finally {
+      lookup.mockRestore();
+      errors.mockRestore();
+    }
+  });
+
+  test("a set change does not swallow an active set switch waiting for the same scan", async () => {
+    const { sevenTv, events, names } = await twoSources();
+    sevenTv.addEmote({ id: "e3", name: "Sadge", animated: false });
+    sevenTv.setEmotes("setC", "C", ["e3"]);
+    sevenTv.setActiveSet("u1", "setC");
+    events.listenToSevenTv(sevenTv);
+    sevenTv.emit({ type: "active-set-switched", userId: "u1" });
+    sevenTv.emit({ type: "set-changed", setId: "setB" });
+    await events.idle();
+    expect(names(A)).toEqual(["Sadge"]);
+  });
+
+  test("a Source Set change reconciles the Server that mirrors it", async () => {
     const { sevenTv, events, link, names } = setup();
     await link(A);
     sevenTv.addEmote({ id: "e2", name: "Kappa", animated: false });
