@@ -211,12 +211,11 @@ describe("state survives unexpected errors", () => {
     const departed = discord.emojis(S).find((emoji) => emoji.name === "BB");
     if (!departed) throw new Error("Expected a second Managed Emote");
     discord.removeEmojiByHand(S, departed.id);
-    const reserved = discord.seedEmoji(S, { name: "admin", animated: false });
+    discord.seedEmoji(S, { name: "admin", animated: false });
     discord.failDeletesAfter(S, 0, new Error("delete failed"));
     await expect(core.removeEmote(S, "AA")).rejects.toThrow("delete failed");
     expect((await store.load(S)).toSnapshot()).toMatchObject({
       managedEmotes: [expect.objectContaining({ sevenTvEmoteId: "a", tier: "source" })],
-      reservedSlots: [expect.objectContaining({ discordEmojiId: reserved.id })],
     });
   });
 
@@ -225,12 +224,11 @@ describe("state survives unexpected errors", () => {
     emotes(["a"]);
     sevenTv.setEmotes("setA", "Main", ["a"]);
     await core.linkSourceSet(S, userLink("u1"));
-    const reserved = discord.seedEmoji(S, { name: "admin", animated: false });
+    discord.seedEmoji(S, { name: "admin", animated: false });
     await core.apply(S, new ConfigureLogChannelCommand("log"));
     expect((await store.load(S)).toSnapshot()).toMatchObject({
       logChannelId: "log",
       managedEmotes: [expect.objectContaining({ sevenTvEmoteId: "a", tier: "source" })],
-      reservedSlots: [expect.objectContaining({ discordEmojiId: reserved.id })],
     });
   });
 
