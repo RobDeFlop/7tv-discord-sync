@@ -232,7 +232,7 @@ describe("trending", () => {
       },
     });
     let n = 0;
-    const calls: { variables: { page: number } }[] = [];
+    const calls: { variables: { page: number; limit: number } }[] = [];
     const fetchFn = (async (_u: string, init?: RequestInit) => {
       calls.push(JSON.parse(String(defined(init).body)));
       return Response.json(page(++n));
@@ -248,6 +248,7 @@ describe("trending", () => {
     const emotes = await adapter.getTrending("day", 150);
     expect(emotes).toHaveLength(150);
     expect(calls.map((c) => c.variables.page)).toEqual([1, 2]);
+    expect(calls.map((c) => c.variables.limit)).toEqual([100, 100]);
   });
 });
 

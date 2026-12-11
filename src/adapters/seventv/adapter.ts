@@ -128,8 +128,9 @@ export class SevenTvAdapter extends SevenTvPort {
 
   public async getTrending(period: TrendingPeriod, limit: number): Promise<SevenTvEmote[]> {
     const out: SevenTvEmote[] = [];
+    // 7TV offsets a page by its size, so every page must ask for the same number.
+    const size = Math.min(SEARCH_PAGE_SIZE, limit);
     for (let page = 1; out.length < limit; page++) {
-      const size = Math.min(SEARCH_PAGE_SIZE, limit - out.length);
       const { items } = await this.searchPage("", CATEGORY[period], false, page, size);
       out.push(...items.map((e) => mapEmote(e)));
       if (items.length < size) break;
