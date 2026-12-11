@@ -44,7 +44,7 @@ export class ProblemLedger {
     return fresh;
   }
 
-  /** Trending Fill does not redownload an image still listed with a known failure. */
+  /** A sync does not redownload an image still listed with a known failure. */
   public observeKnownImageFailure(emoteId: SevenTvEmoteId): boolean {
     const known = this.entries.filter(
       (entry) =>

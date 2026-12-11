@@ -333,6 +333,13 @@ export class FakeSevenTv extends SevenTvPort {
     this.artworkSizes.set(id, { width, height });
   }
 
+  private readonly oneFrameImages = new Set<SevenTvEmoteId>();
+
+  /** Make the prepared image of an emote static even if 7TV flags the emote as animated. */
+  public setOneFrame(id: SevenTvEmoteId): void {
+    this.oneFrameImages.add(id);
+  }
+
   private readonly sharedImageBytes = new Map<SevenTvEmoteId, Uint8Array>();
 
   /** Make every download of this emote return these very bytes, not a copy, so a test can mutate what the port handed out. */
@@ -369,7 +376,8 @@ export class FakeSevenTv extends SevenTvPort {
       cropWindow && framing !== "full-frame"
         ? new TextEncoder().encode(String(cropWindow.offset))
         : (this.sharedImageBytes.get(id) ?? new Uint8Array(size));
-    return { ok: true, image: { bytes, animated: emote.animated }, cropWindow, cropSheet };
+    const animated = emote.animated && !this.oneFrameImages.has(id);
+    return { ok: true, image: { bytes, animated }, cropWindow, cropSheet };
   }
 
   private emote(id: SevenTvEmoteId): SevenTvEmote {
