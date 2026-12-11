@@ -90,7 +90,9 @@ export class ProblemLedger {
   public closeReconcile(managed: readonly ManagedEmote[]): void {
     const live = new Set(managed.map((emote) => emote.sevenTvEmoteId));
     this.entries = this.entries.filter((entry) => {
-      if (ProblemLedger.isImageFailure(entry)) return this.observed.has(entry);
+      // A Source Set that could not be read observed nothing, so forget no failure.
+      if (ProblemLedger.isImageFailure(entry))
+        return !this.sourceReviewed || this.observed.has(entry);
       if (entry.kind === "pending" && this.sourceReviewed) return this.observed.has(entry);
       if (entry.kind === "renamed-with-suffix")
         return entry.sevenTvEmoteId !== undefined && live.has(entry.sevenTvEmoteId);

@@ -210,6 +210,20 @@ describe("the Source Set remembers image failures", () => {
     },
   );
 
+  test("a failure is kept while the Source Set cannot be read", async () => {
+    const { sevenTv, core, emotes, problems } = setup();
+    emotes(["big"]);
+    sevenTv.setImageSize("big", TOO_BIG);
+    sevenTv.setEmotes("setA", "Main", ["big"]);
+    await core.linkSourceSet(S, userLink);
+    const getSet = spyOn(sevenTv, "getSet").mockResolvedValueOnce(null);
+    await core.reconcile(S);
+    getSet.mockRestore();
+    expect((await problems()).map((p) => p.kind)).toEqual(["too-large"]);
+    await core.reconcile(S);
+    expect(sevenTv.downloadCount("big")).toBe(1);
+  });
+
   test("a retryable failure is retried", async () => {
     const { sevenTv, core, emotes, names, problems } = setup();
     emotes(["a"]);

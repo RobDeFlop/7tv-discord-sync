@@ -86,7 +86,7 @@ Discord limits static and animated emojis separately (50, 100, 150 or 250 each, 
 3. The mirrored 7TV set
 4. Trending emotes
 
-An emote higher in the list pushes out one lower in the list. Animated emotes are converted and shrunk to fit Discord's 256 KB limit. During sync, an emote that can't be shrunk enough is skipped and listed in `/status`. Later syncs don't download it again.
+An emote higher in the list pushes out one lower in the list. Animated emotes are converted and shrunk to fit Discord's 256 KB limit. During sync, an emote that can't be shrunk enough is skipped and listed in `/status`. Later syncs don't download it again. The same goes for an image that fails to download or convert for good. To retry one, add it with `/emote add`.
 
 ### Sync results
 

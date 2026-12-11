@@ -31,6 +31,7 @@ describe("the per-run problem ledger", () => {
     next.closeReconcile([]);
     expect(next.snapshot()).toEqual([imageFailure]);
     const gone = new ProblemLedger(next.snapshot());
+    gone.closeSourceSet();
     gone.closeReconcile([]);
     expect(gone.snapshot()).toEqual([]);
     expect(gone.observe(imageFailure)).toBe(true);
