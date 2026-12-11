@@ -324,7 +324,7 @@ export class RequestedEmoteProposals {
           if (outcome.kind === "kept-original-with-orphan") {
             report.say(
               "error",
-              `Replacement did not finish. Delete the extra emoji ${outcome.orphan.name} (ID ${outcome.orphan.id}) on Discord by hand.`,
+              `Replacement did not finish. The next sync deletes the extra emoji ${outcome.orphan.name} (ID ${outcome.orphan.id}).`,
             );
             RequestedEmoteProposals.logFailure(synced, "cleanup_replacement", outcome.cleanupCause);
             RequestedEmoteProposals.rethrowRateLimit(outcome.cleanupCause);
@@ -367,12 +367,19 @@ export class RequestedEmoteProposals {
       return;
     }
     const previous = synced.state.findRequested(emote.id);
-    await synced.removeManaged(original, report, "replaced");
-    // Keep any previous request if neither upload succeeds. Never persist an unplaced crop.
-    if (previous) synced.state.addRequestedEmote(previous);
+    try {
+      await synced.removeManaged(original, report, "replaced");
+    } finally {
+      // Keep any previous request if neither upload succeeds. Never persist an unplaced crop.
+      if (previous) synced.state.addRequestedEmote(previous);
+    }
+    // The deletion's save dropped the request; save it again before the uploads.
+    await synced.save();
     try {
       await synced.place(name, image, identity, report);
     } catch (error) {
+      // The name is only on the Server if the upload worked and saving it failed.
+      if (synced.findEmojiByName(name)) throw error;
       RequestedEmoteProposals.logFailure(synced, "upload_crop", error);
       try {
         await synced.place(name, backup, original, report);
@@ -381,6 +388,7 @@ export class RequestedEmoteProposals {
           `Crop upload failed. Restored the original image of ${name} with a new Discord ID.`,
         );
       } catch (restoreError) {
+        if (synced.findEmojiByName(name)) throw restoreError;
         RequestedEmoteProposals.logFailure(synced, "restore_original", restoreError);
         report.say(
           "error",

@@ -119,23 +119,23 @@ export class ServerState {
 
   public removeManagedEmote(emote: ManagedEmote): void {
     this.managed = this.managed.filter((m) => m !== emote);
-    if (emote.tier === "requested")
+    // A crop replacement briefly holds two Managed Emotes for one request.
+    if (emote.tier === "requested" && !this.findManaged(emote.sevenTvEmoteId))
       this.requested = this.requested.filter((r) => r.sevenTvEmoteId !== emote.sevenTvEmoteId);
   }
 
   /**
-   * Unlink the 7TV user and stop managing the Source Set's emotes. With `keepAsReserved` their
-   * emojis stay and become Reserved Slots; otherwise the caller deletes the emojis. Returns the
-   * emotes that were released.
+   * Unlink the 7TV user. With `keepAsReserved` the Source Set's emojis become Reserved Slots;
+   * otherwise they stay managed until deleted, so an interrupted deletion can be finished.
    */
-  public unlinkSource(keepAsReserved: boolean): ManagedEmote[] {
-    const released = this.managedOfTier("source");
-    this.managed = this.managed.filter((m) => m.tier !== "source");
-    if (keepAsReserved)
+  public unlinkSource(keepAsReserved: boolean): void {
+    if (keepAsReserved) {
+      const released = this.managedOfTier("source");
+      this.managed = this.managed.filter((m) => m.tier !== "source");
       this.reserved.push(...released.map((m) => new ReservedSlot(m.discordEmojiId, m.quota)));
+    }
     this.linkedUser = null;
     this.problemLedger.sourceUnlinked();
-    return released;
   }
 
   public addRequestedEmote(request: RequestedEmote): void {

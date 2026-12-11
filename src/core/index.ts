@@ -177,7 +177,7 @@ export class SyncCore {
           const pause = this.scheduler.recover(server, error, report.toResult());
           report.say(
             "warning",
-            `Discord stopped this command before it finished. ${pause} Retry the command after sync resumes.`,
+            `Discord stopped this command before it finished. ${pause} ${command.interruptedAdvice}`,
           );
         }
         if (this.removals.has(server))

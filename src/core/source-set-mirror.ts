@@ -30,6 +30,9 @@ export class SourceSetMirror {
   public async run(synced: SyncedServer, report: SyncReport): Promise<void> {
     const { state } = synced;
     if (!state.linkedUserId) {
+      // Only an interrupted unlink-and-delete leaves Source Set emotes without a linked user.
+      for (const managed of state.managedOfTier("source"))
+        await synced.removeManaged(managed, report, "unlinked");
       state.problemLedger.closeSourceSet();
       return;
     }
