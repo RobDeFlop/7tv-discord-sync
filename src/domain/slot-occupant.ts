@@ -1,23 +1,22 @@
 import type { Quota } from "./quota.ts";
-import type { ManagedTier, Tier } from "./tier.ts";
+import type { ManagedTier } from "./tier.ts";
 import type { DiscordEmojiId, ManagedEmoteSnapshot, SevenTvEmoteId } from "./types.ts";
 
-/** Anything occupying a Slot in a Server's emoji quota. */
+/** A Slot the bot holds. Reserved Slots have no occupant object: the bot never modifies them. */
 export abstract class SlotOccupant {
   protected constructor(
     public readonly discordEmojiId: DiscordEmojiId,
     public readonly quota: Quota,
   ) {}
 
-  /** Precedence, highest first: Reserved Slots, Requested Emotes, Source Set, Trending Fill. */
-  private static readonly RANK: Readonly<Record<Tier, number>> = {
-    reserved: 0,
+  /** Precedence below Reserved Slots, highest first: Requested Emotes, Source Set, Trending Fill. */
+  private static readonly RANK: Readonly<Record<ManagedTier, number>> = {
     requested: 1,
     source: 2,
     trending: 3,
   };
 
-  public abstract get tier(): Tier;
+  public abstract get tier(): ManagedTier;
 
   /** Higher number = lower Precedence = displaced sooner. */
   public get rank(): number {
