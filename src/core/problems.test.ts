@@ -42,14 +42,14 @@ describe("problems only show what is current", () => {
     expect(await problems()).toEqual([]);
   });
 
-  test("a too-large problem goes away once the emote fits and is placed", async () => {
+  test("a too-large problem goes away once the emote is placed as a Requested Emote", async () => {
     const { sevenTv, core, emotes, names, problems } = setup();
     emotes(["big"]);
     sevenTv.setImageSize("big", TOO_BIG);
     sevenTv.setEmotes("setA", "Main", ["big"]);
     await core.linkSourceSet(S, userLink);
     sevenTv.setImageSize("big", 1024);
-    await core.reconcile(S);
+    await addRequestedEmote(core, S, "big");
     expect(names()).toEqual(["BIGBIG"]);
     expect(await problems()).toEqual([]);
   });
@@ -191,6 +191,50 @@ describe("Trending Fill and Source Set renames are no longer silent", () => {
     expect(names()).toEqual(["Zed", "Zed_2"]);
     expect(warnings(r).some((f) => f.text.includes("Zed_2"))).toBe(true);
     expect((await problems()).map((p) => p.kind)).toEqual(["renamed-with-suffix"]);
+  });
+});
+
+describe("the Source Set remembers image failures", () => {
+  test.each(["too-large", "skipped"])(
+    "a %s emote is not downloaded again and stays in the problems",
+    async (kind) => {
+      const { sevenTv, core, emotes, problems } = setup();
+      emotes(["big"]);
+      if (kind === "skipped") sevenTv.disableDownload("big");
+      else sevenTv.setImageSize("big", TOO_BIG);
+      sevenTv.setEmotes("setA", "Main", ["big"]);
+      await core.linkSourceSet(S, userLink);
+      for (let i = 0; i < 3; i++) expect(warnings(await core.reconcile(S))).toEqual([]);
+      expect(sevenTv.downloadCount("big")).toBe(1);
+      expect((await problems()).map((p) => p.kind)).toEqual([kind]);
+    },
+  );
+
+  test("a failure is kept while the Source Set cannot be read", async () => {
+    const { sevenTv, core, emotes, problems } = setup();
+    emotes(["big"]);
+    sevenTv.setImageSize("big", TOO_BIG);
+    sevenTv.setEmotes("setA", "Main", ["big"]);
+    await core.linkSourceSet(S, userLink);
+    const getSet = spyOn(sevenTv, "getSet").mockResolvedValueOnce(null);
+    await core.reconcile(S);
+    getSet.mockRestore();
+    expect((await problems()).map((p) => p.kind)).toEqual(["too-large"]);
+    await core.reconcile(S);
+    expect(sevenTv.downloadCount("big")).toBe(1);
+  });
+
+  test("a retryable failure is retried", async () => {
+    const { sevenTv, core, emotes, names, problems } = setup();
+    emotes(["a"]);
+    sevenTv.setEmotes("setA", "Main", ["a"]);
+    const download = spyOn(sevenTv, "downloadImage");
+    download.mockResolvedValueOnce({ ok: false, reason: "retryable" });
+    await core.linkSourceSet(S, userLink);
+    download.mockRestore();
+    await core.reconcile(S);
+    expect(names()).toEqual(["AA"]);
+    expect(await problems()).toEqual([]);
   });
 });
 

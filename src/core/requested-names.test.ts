@@ -407,6 +407,16 @@ describe("Requested Emote proposal and confirmation", () => {
     expect(names()).toHaveLength(50);
   });
 
+  test("the preview of a one-frame animated emote shows the static quota's Slot notice", async () => {
+    const { core, sevenTv, fill, prepare } = setup();
+    fill(50);
+    sevenTv.addEmote({ id: "c", name: "CC", animated: true });
+    sevenTv.setOneFrame("c");
+    const prepared = await prepare("c");
+    expect(prepared.slotNotice).toContain("The static quota is full");
+    expect((await core.addEmote(S, prepared)).feedback[0]?.text).toContain("No free static slot");
+  });
+
   test("an over-quota Server cannot place an emote by displacing only one victim", async () => {
     const { core, discord, fill, prepare } = setup();
     fill(49);

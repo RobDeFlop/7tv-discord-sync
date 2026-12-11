@@ -41,11 +41,15 @@ type SlotOutcome =
 
 /** Owns how a missing emote acquires a Slot, including naming, images and failed Displacement recovery. */
 export class SlotAcquisition {
+  /** The quota each downloaded image uses, so a later sync does not download it again only to find that quota full. */
+  private readonly imageQuotas = new Map<SevenTvEmoteId, Quota>();
+
   public constructor(private readonly sevenTv: SevenTvPort) {}
 
   /** Inspect, but never reserve, the Slot and name a Requested Emote would use. */
-  public async preview(synced: SyncedServer, emote: SevenTvEmote) {
-    const { quota, plan } = await this.plan(synced, emote, "requested");
+  public async preview(synced: SyncedServer, emote: SevenTvEmote, image: EmojiImage) {
+    const quota = ServerQuotas.quotaOf(image.animated);
+    const plan = await this.plan(synced, quota, "requested");
     const victim = plan.ok ? plan.displace : null;
     const placement = SlotAcquisition.placementName(synced, emote.name, victim?.discordEmojiId);
     const notice = !plan.ok
@@ -77,24 +81,29 @@ export class SlotAcquisition {
   ): Promise<SlotOutcome> {
     const { emote, tier } = request;
     const ledger = synced.state.problemLedger;
-    if (tier === "trending" && ledger.observeKnownImageFailure(emote.id))
+    if (tier !== "requested" && ledger.observeKnownImageFailure(emote.id))
       return { kind: "skipped" };
 
-    const { quota, plan } = await this.plan(synced, emote, tier);
-    if (!plan.ok) {
+    const approval = tier === "requested" ? request.approved : undefined;
+    const pending = (full: Quota): SlotOutcome => {
       const fresh =
         tier === "source" &&
-        ledger.observeSourcePending(emote.id, `${emote.name} is waiting for a free ${quota} slot.`);
-      return { kind: "pending", quota, fresh };
+        ledger.observeSourcePending(emote.id, `${emote.name} is waiting for a free ${full} slot.`);
+      return { kind: "pending", quota: full, fresh };
+    };
+    if (!approval) {
+      // 7TV may flag a one-frame image as animated, so only the image settles the quota.
+      const known = this.imageQuotas.get(emote.id);
+      const possible: [Quota, ...Quota[]] = known
+        ? [known]
+        : emote.animated
+          ? ["animated", "static"]
+          : ["static"];
+      const plans = await Promise.all(
+        possible.map((candidate) => this.plan(synced, candidate, tier)),
+      );
+      if (plans.every((candidate) => !candidate.ok)) return pending(possible[0]);
     }
-
-    const approval = tier === "requested" ? request.approved : undefined;
-    const wanted = approval?.approvedName ?? emote.name;
-    const displace = plan.displace;
-    const placement = SlotAcquisition.placementName(synced, wanted, displace?.discordEmojiId);
-    if (approval && placement.suffixed) throw EmoteAddNameConflictError.taken(wanted);
-    if (approval && displace && displace.discordEmojiId !== approval.approvedDisplacement)
-      throw new EmoteAddSlotChangedError();
 
     // A surviving request affects framing only; it does not make an otherwise ineligible sync add anything.
     const result: ImageResult = approval
@@ -105,6 +114,18 @@ export class SlotAcquisition {
       if (ledger.observe(problem)) report.say("warning", problem.message);
       return { kind: "skipped" };
     }
+
+    const quota = ServerQuotas.quotaOf(result.image.animated);
+    this.imageQuotas.set(emote.id, quota);
+    const plan = await this.plan(synced, quota, tier);
+    if (!plan.ok) return pending(quota);
+
+    const wanted = approval?.approvedName ?? emote.name;
+    const displace = plan.displace;
+    const placement = SlotAcquisition.placementName(synced, wanted, displace?.discordEmojiId);
+    if (approval && placement.suffixed) throw EmoteAddNameConflictError.taken(wanted);
+    if (approval && displace && displace.discordEmojiId !== approval.approvedDisplacement)
+      throw new EmoteAddSlotChangedError();
 
     const { name } = placement;
     const victim = displace ? await synced.removeManaged(displace, report, "displaced") : undefined;
@@ -186,9 +207,8 @@ export class SlotAcquisition {
         };
   }
 
-  private async plan(synced: SyncedServer, emote: SevenTvEmote, tier: ManagedTier) {
-    const quota = ServerQuotas.quotaOf(emote.animated);
-    return { quota, plan: synced.state.planSlot(quota, tier, await synced.usage(quota)) };
+  private async plan(synced: SyncedServer, quota: Quota, tier: ManagedTier) {
+    return synced.state.planSlot(quota, tier, await synced.usage(quota));
   }
 
   private static placementName(synced: SyncedServer, wanted: string, ignore?: DiscordEmojiId) {
