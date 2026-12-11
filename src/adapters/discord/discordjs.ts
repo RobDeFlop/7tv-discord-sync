@@ -1,12 +1,19 @@
 import { constants } from "node:http2";
 import {
   Client,
+  DiscordAPIError,
   GatewayIntentBits,
   PermissionFlagsBits,
   RateLimitError as RestRateLimitError,
+  RESTJSONErrorCodes,
   type Guild,
 } from "discord.js";
-import type { DiscordEmoji, EmojiImage, ServerId } from "../../domain/index.ts";
+import {
+  EmojiRejectedError,
+  type DiscordEmoji,
+  type EmojiImage,
+  type ServerId,
+} from "../../domain/index.ts";
 import { MAX_TIMER_DELAY_MS, MS_PER_SECOND } from "../../time.ts";
 import { logger, Logger, LogLevel } from "../../logger.ts";
 import { DiscordAdapter } from "./discord-adapter.ts";
@@ -56,6 +63,32 @@ export class DiscordJsGuild extends GuildGateway {
       DiscordJsGuild.toEmoji(
         await this.guild.emojis.create({ attachment: DiscordJsGuild.toDataUri(image), name }),
       ),
+    ).catch((error: unknown) => {
+      if (!DiscordJsGuild.isRejectedUpload(error)) throw error;
+      logger.write(
+        LogLevel.Warn,
+        `discord_upload_rejected server=${Logger.field(this.guild.id)} ${Logger.failure(error)}`,
+      );
+      throw new EmojiRejectedError(name, { cause: error });
+    });
+  }
+
+  /**
+   * Codes that blame this name or image. Other 400s (a full quota, a disabled feature) would repeat
+   * for every emote, and a sync that skips them could displace one Managed Emote per upload.
+   */
+  private static readonly REJECTED_UPLOAD_CODES = new Set<number | string>([
+    RESTJSONErrorCodes.InvalidFormBodyOrContentType,
+    RESTJSONErrorCodes.FileUploadedExceedsMaximumSize,
+    RESTJSONErrorCodes.InvalidFileUploaded,
+    RESTJSONErrorCodes.FailedToResizeAssetBelowTheMaximumSize,
+  ]);
+
+  private static isRejectedUpload(error: unknown): boolean {
+    return (
+      error instanceof DiscordAPIError &&
+      error.status === constants.HTTP_STATUS_BAD_REQUEST &&
+      DiscordJsGuild.REJECTED_UPLOAD_CODES.has(error.code)
     );
   }
 
@@ -88,7 +121,10 @@ export class DiscordJsGuild extends GuildGateway {
       return await call();
     } catch (error) {
       if (error instanceof RestRateLimitError)
-        throw new RateLimitError(DiscordJsGuild.retryDelay(error.timeToReset), { cause: error });
+        throw new RateLimitError(
+          DiscordJsGuild.retryDelay(Math.max(error.retryAfter, error.timeToReset)),
+          { cause: error },
+        );
       if (
         error !== null &&
         typeof error === "object" &&

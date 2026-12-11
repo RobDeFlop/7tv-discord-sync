@@ -370,12 +370,13 @@ export class RequestedEmoteProposals {
     await synced.removeManaged(original, report, "replaced");
     // Keep any previous request if neither upload succeeds. Never persist an unplaced crop.
     if (previous) synced.state.addRequestedEmote(previous);
+    // The original is gone, so handing a long rate limit back here would lose the emote.
     try {
-      await synced.place(name, image, identity, report);
+      await synced.place(name, image, identity, report, true);
     } catch (error) {
       RequestedEmoteProposals.logFailure(synced, "upload_crop", error);
       try {
-        await synced.place(name, backup, original, report);
+        await synced.place(name, backup, original, report, true);
         report.say(
           "error",
           `Crop upload failed. Restored the original image of ${name} with a new Discord ID.`,

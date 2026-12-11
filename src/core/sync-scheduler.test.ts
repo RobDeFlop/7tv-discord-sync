@@ -1,8 +1,9 @@
 import { expect, jest, test } from "bun:test";
 import { FakeDiscord, FakeSevenTv, FakeStore, noOp } from "../testing/fakes.ts";
 import { RateLimitError } from "../ports/index.ts";
+import { WriteQueue } from "../adapters/discord/write-queue.ts";
 import { SyncCore, type SyncUpdate } from "./index.ts";
-import type { ServerId } from "../domain/index.ts";
+import type { DiscordEmoji, EmojiImage, ServerId } from "../domain/index.ts";
 import { ServerLock } from "./server-lock.ts";
 import { MAX_CONCURRENT_RECONCILES, SyncScheduler } from "./sync-scheduler.ts";
 
@@ -15,6 +16,48 @@ class ReservingLock extends ServerLock {
     return reserved;
   }
 }
+
+/** FakeDiscord whose uploads go through the production write queue. */
+class QueuedDiscord extends FakeDiscord {
+  private readonly queue = new WriteQueue();
+
+  public override createEmoji(
+    server: ServerId,
+    emoji: { name: string; image: EmojiImage },
+  ): Promise<DiscordEmoji> {
+    return this.queue.enqueue(server, () => super.createEmoji(server, emoji));
+  }
+}
+
+test("Servers waiting out a long rate limit leave every shared place to others", async () => {
+  jest.useFakeTimers();
+  const discord = new QueuedDiscord();
+  const sevenTv = new FakeSevenTv();
+  const store = new FakeStore();
+  const core = new SyncCore(sevenTv, discord, store);
+  try {
+    sevenTv.addEmote({ id: "e1", name: "Mirror", animated: false });
+    sevenTv.addUser({ id: "user", username: "streamer", activeSetId: "set" });
+    sevenTv.setEmotes("set", "Set", ["e1"]);
+    const limited = Array.from({ length: MAX_CONCURRENT_RECONCILES }, (_, i) => `limited-${i}`);
+    for (const server of [...limited, "healthy"]) {
+      discord.addServer(server);
+      const state = await store.load(server);
+      state.linkUser("user");
+      await store.save(server, state);
+    }
+    for (const server of limited)
+      discord.failCreatesAfter(server, 0, new RateLimitError(3_600_000));
+
+    for (const server of limited) void core.reconcile(server);
+    await core.reconcile("healthy");
+    expect(discord.emojis("healthy")).toHaveLength(1);
+    expect((await core.status("limited-0")).lastSync?.retryAt).toBe(Date.now() + 3_600_000);
+  } finally {
+    await core.stop();
+    jest.useRealTimers();
+  }
+});
 
 test("cancellation between reserving the Server lock and starting an attempt skips Discord work", async () => {
   const lock = new ReservingLock();

@@ -1,4 +1,5 @@
 import {
+  EmojiRejectedError,
   InvalidLinkError,
   MissingPermissionError,
   ServerQuotas,
@@ -85,6 +86,13 @@ export class FakeDiscord extends DiscordPort {
     ]);
   }
 
+  private readonly rejectedNames = new Set<string>();
+
+  /** Make every upload under `name` fail as Discord refusing it. */
+  public rejectUploadsOf(name: string): void {
+    this.rejectedNames.add(name);
+  }
+
   private readonly deleteFailures = new Map<ServerId, Error[]>();
 
   /** Make the next deletes fail with `errors`, one per attempt, then let deletes work again. */
@@ -165,7 +173,7 @@ export class FakeDiscord extends DiscordPort {
 
   public async createEmoji(
     id: ServerId,
-    emoji: { name: string; image: EmojiImage },
+    emoji: { name: string; image: EmojiImage; waitOutRateLimit?: boolean },
   ): Promise<DiscordEmoji> {
     const s = this.server(id);
     this.assertCanManage(id);
@@ -176,6 +184,7 @@ export class FakeDiscord extends DiscordPort {
       if (failure.remaining <= 0) throw failure.error;
       failure.remaining--;
     }
+    if (this.rejectedNames.has(emoji.name)) throw new EmojiRejectedError(emoji.name);
     const limit = new ServerQuotas(s.boostLevel).limit();
     const used = s.emojis.filter((e) => e.animated === emoji.image.animated).length;
     if (used >= limit) throw new Error("Maximum number of emojis reached");

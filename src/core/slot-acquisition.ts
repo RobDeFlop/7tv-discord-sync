@@ -3,6 +3,7 @@ import {
   DomainError,
   EmoteAddNameConflictError,
   EmoteAddSlotChangedError,
+  EmojiRejectedError,
   uniqueEmoteName,
   type ManagedEmote,
   ServerQuotas,
@@ -91,6 +92,8 @@ export class SlotAcquisition {
     const approval = tier === "requested" ? request.approved : undefined;
     const wanted = approval?.approvedName ?? emote.name;
     const displace = plan.displace;
+    if (tier === "source" && displace && ledger.observeKnownRejection(emote.id))
+      return { kind: "skipped" };
     const placement = SlotAcquisition.placementName(synced, wanted, displace?.discordEmojiId);
     if (approval && placement.suffixed) throw EmoteAddNameConflictError.taken(wanted);
     if (approval && displace && displace.discordEmojiId !== approval.approvedDisplacement)
@@ -117,17 +120,27 @@ export class SlotAcquisition {
     try {
       await synced.place(name, result.image, { sevenTvEmoteId: emote.id, tier, quota }, report);
     } catch (cause) {
-      if (!victim || !displace) throw cause;
-      // An upload failure does not undo a Discord delete. Record the lost Managed Emote
-      // before stopping, so the next sync can refill the freed Slot by Precedence.
-      const error = new DisplacementError(name, victim.name, cause);
-      ledger.observe({
-        kind: "pending",
-        sevenTvEmoteId: displace.sevenTvEmoteId,
-        message: error.message,
-      });
-      if (cause instanceof RateLimitError) throw cause;
-      throw error;
+      let failure = cause;
+      if (victim && displace) {
+        // An upload failure does not undo a Discord delete. Record the lost Managed Emote
+        // before going on, so a later step or sync can refill the freed Slot by Precedence.
+        const error = new DisplacementError(name, victim.name, cause);
+        ledger.observe({
+          kind: "pending",
+          sevenTvEmoteId: displace.sevenTvEmoteId,
+          message: error.message,
+        });
+        if (!(cause instanceof RateLimitError)) failure = error;
+      }
+      // A sync skips the refused emote; a confirmed Requested Emote fails so the admin hears of it.
+      if (!(cause instanceof EmojiRejectedError) || tier === "requested") throw failure;
+      const problem: Problem = {
+        kind: "rejected",
+        sevenTvEmoteId: emote.id,
+        message: `Discord rejected ${emote.name}, so it was skipped.`,
+      };
+      if (ledger.observe(problem)) report.say("warning", problem.message);
+      return { kind: "skipped" };
     }
 
     const suffixedFrom = placement.suffixed ? wanted : approval?.suffixedFrom;

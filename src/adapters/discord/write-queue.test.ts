@@ -51,14 +51,45 @@ describe("WriteQueue", () => {
     const queue = new WriteQueue();
     let calls = 0;
     const first = queue.enqueue("a", async () => {
-      if (++calls === 1) throw new RateLimitError(60_000);
+      if (++calls === 1) throw new RateLimitError(10_000);
       return "retried";
     });
     expect(await queue.enqueue("b", async () => "done")).toBe("done");
     expect(queue.progress("a").pending).toBe(1);
     expect(queue.progress("b").pending).toBe(0);
-    jest.advanceTimersByTime(60_000);
+    jest.advanceTimersByTime(10_000);
     expect(await first).toBe("retried");
+  });
+
+  test("hands a long rate limit back instead of sleeping on it", async () => {
+    const queue = new WriteQueue();
+    const limited = new RateLimitError(WriteQueue.MAX_WAIT_MS + 1);
+    let calls = 0;
+    await expect(
+      queue.enqueue("s", async () => {
+        calls++;
+        throw limited;
+      }),
+    ).rejects.toBe(limited);
+    expect(calls).toBe(1);
+    expect(queue.progress("s")).toEqual({ pending: 0, retryingAt: null });
+  });
+
+  test("waits out a long rate limit when the caller asks", async () => {
+    jest.useFakeTimers();
+    const queue = new WriteQueue();
+    let calls = 0;
+    const result = queue.enqueue(
+      "s",
+      async () => {
+        if (++calls === 1) throw new RateLimitError(3_600_000);
+        return "retried";
+      },
+      true,
+    );
+    await Promise.resolve();
+    jest.advanceTimersByTime(3_600_000);
+    expect(await result).toBe("retried");
   });
 
   test("gives up after max attempts and moves on to the next task", async () => {
