@@ -10,7 +10,7 @@ import type { SyncedServer } from "./synced-server.ts";
  * anything. When Trending Fill is off, remove every Trending Fill emote.
  */
 export class TrendingFill {
-  /** How many trending emotes to ask 7TV for; enough to cover both quotas at the highest boost level. */
+  /** How many trending emotes to ask 7TV for. A Trending Fill emote ranked lower has left the list. */
   private static readonly CANDIDATES = 150;
 
   public constructor(
@@ -37,7 +37,10 @@ export class TrendingFill {
     const trending = await this.sevenTv.getTrending(state.trending.period, TrendingFill.CANDIDATES);
     // An empty answer is more likely a 7TV fault than a real list, so it removes nothing.
     if (trending.length === 0 && state.managedOfTier("trending").length > 0) {
-      report.say("warning", "7TV returned no trending emotes; Trending Fill was not synced.");
+      report.say(
+        "warning",
+        "7TV returned no trending emotes; the sync left Trending Fill unchanged.",
+      );
       return;
     }
     await this.removeDeparted(synced, report, new Set(trending.map((e) => e.id)));

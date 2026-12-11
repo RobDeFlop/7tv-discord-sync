@@ -134,10 +134,10 @@ describe("Trending Fill", () => {
     sevenTv.setTrending("day", ["c", "b"]);
     fillByHand(false, 2);
     await core.apply(S, new SetTrendingCommand(true));
-    const r = await core.apply(S, new SetTrendingCommand(true, "day"));
-    expect(errors(r)).toEqual([]);
+    const result = await core.apply(S, new SetTrendingCommand(true, "day"));
+    expect(errors(result)).toEqual([]);
     expect(names(false).filter((n) => !n.startsWith("hand"))).toEqual(["BB", "CC"]);
-    expect(r.changes.filter((change) => change.type === "deleted")).toEqual([
+    expect(result.changes.filter((change) => change.type === "deleted")).toEqual([
       { type: "deleted", name: "AA", reason: "removed" },
     ]);
   });
@@ -174,8 +174,8 @@ describe("Trending Fill", () => {
     sevenTv.setTrending("week", ["a"]);
     await core.apply(S, new SetTrendingCommand(true));
     sevenTv.setTrending("week", []);
-    const r = await core.reconcile(S);
+    const result = await core.reconcile(S);
     expect(names()).toEqual(["AA"]);
-    expect(r.feedback.some((f) => f.level === "warning")).toBe(true);
+    expect(result.feedback.some((f) => f.level === "warning")).toBe(true);
   });
 });
