@@ -256,21 +256,46 @@ describe("hourly Trending Fill", () => {
     expect(names(A)).toEqual(["Pog"]);
   });
 
-  test("a paused Server does not hold up the others", async () => {
-    const { core, discord, events, sevenTv, names } = setup();
-    for (const server of [A, B]) await core.apply(server, new SetTrendingCommand(true));
-    discord.failCreatesAfter(A, 0, new RateLimitError(2_000));
-    sevenTv.setTrending("week", ["e1"]);
-    events.startTrendingRefresh();
-    jest.advanceTimersByTime(HOUR);
-    await events.idle();
-    expect(names(A)).toEqual([]);
-    expect(names(B)).toEqual(["Pog"]);
-    discord.allowCreates(A);
-    jest.advanceTimersByTime(2_000);
-    await events.idle();
-    expect(names(A)).toEqual(["Pog"]);
-  });
+  test.each([1, MAX_CONCURRENT_RECONCILES])(
+    "%i paused Servers keep their retry deadline while another refreshes hourly",
+    async (count) => {
+      const { core, discord, events, sevenTv, names, servers } = setup();
+      const paused = [A];
+      for (let i = 1; i < count; i++) {
+        const server = `paused-${i}`;
+        discord.addServer(server);
+        paused.push(server);
+      }
+      servers.ids = [...paused, B];
+      for (const server of servers.ids) await core.apply(server, new SetTrendingCommand(true));
+      for (const server of paused)
+        discord.failCreatesAfter(server, 0, new RateLimitError(1.5 * HOUR));
+      sevenTv.addEmote({ id: "e2", name: "Kappa", animated: false });
+      sevenTv.setTrending("week", ["e1"]);
+      const list = spyOn(discord, "listEmojis");
+      events.startTrendingRefresh();
+      jest.advanceTimersByTime(HOUR);
+      await events.idle();
+      expect(names(B)).toEqual(["Pog"]);
+      for (const server of paused) {
+        expect(names(server)).toEqual([]);
+        discord.allowCreates(server);
+      }
+      sevenTv.setTrending("week", ["e2"]);
+      jest.advanceTimersByTime(HOUR);
+      await events.idle();
+      expect(names(B)).toEqual(["Kappa"]);
+      jest.advanceTimersByTime(HOUR / 2 - 1);
+      await events.idle();
+      for (const server of paused) expect(names(server)).toEqual([]);
+      jest.advanceTimersByTime(1);
+      await events.idle();
+      for (const server of servers.ids) {
+        expect(names(server)).toEqual(["Kappa"]);
+        expect(list.mock.calls.filter(([id]) => id === server)).toHaveLength(2);
+      }
+    },
+  );
 });
 
 describe("7TV changes", () => {

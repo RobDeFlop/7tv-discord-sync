@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import postgres from "postgres";
 import { ServerState, type ServerStateSnapshot } from "../../domain/index.ts";
 import { PostgresStore } from "./postgres-store.ts";
 
@@ -63,6 +64,23 @@ describe.skipIf(!url)("PostgresStore (needs TEST_DATABASE_URL)", () => {
     expect(await snapshotOf(a)).toEqual(empty);
     expect(await store.listServers()).not.toContain(a);
     expect(await store.listServers()).toContain(b);
+  });
+
+  test("a blocked Trending Fill lookup is cancelled and the next lookup succeeds", async () => {
+    if (!url) throw new Error("TEST_DATABASE_URL must point to a disposable database");
+    await store.save(a, ServerState.fromSnapshot(sample));
+    const blocker = postgres(url);
+    try {
+      const lookup = blocker.begin(async (transaction) => {
+        await transaction`SET LOCAL idle_in_transaction_session_timeout = '5s'`;
+        await transaction`LOCK TABLE servers IN ACCESS EXCLUSIVE MODE`;
+        return store.listTrendingServers(AbortSignal.timeout(100));
+      });
+      await expect(lookup).rejects.toMatchObject({ code: "57014" });
+    } finally {
+      await blocker.end();
+    }
+    expect(await store.listTrendingServers()).toContain(a);
   });
 
   test("fields added to the snapshot later survive a round trip", async () => {

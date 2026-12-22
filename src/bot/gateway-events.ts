@@ -73,6 +73,7 @@ export class GatewayEvents {
     }, GatewayEvents.TRENDING_INTERVAL_MS);
   }
 
+  /** Discard outstanding lookup results without cancelling syncs already queued. */
   public stopTrendingRefresh(): void {
     clearInterval(this.trendingTimer);
     this.trendingTimer = undefined;
