@@ -35,7 +35,7 @@ describe.skipIf(!url)("PostgresStore (needs TEST_DATABASE_URL)", () => {
     trending: { enabled: true, period: "month" },
     logChannelId: "c1",
     problems: [
-      { kind: "too-large", message: "big", sevenTvEmoteId: "e3" },
+      { kind: "too-large", message: "big", sevenTvEmoteId: "e3", fromSourceSet: false },
       { kind: "skipped", message: "image unavailable", sevenTvEmoteId: "e4", retryable: true },
     ],
   };

@@ -63,6 +63,8 @@ export interface Problem {
   sevenTvEmoteId?: SevenTvEmoteId;
   /** A temporary failure to obtain an image; this does not suppress future attempts. */
   retryable?: true;
+  /** For automatic failures, false means Trending Fill only; older snapshots omit the origin. */
+  fromSourceSet?: boolean;
 }
 
 export interface TrendingSettings {

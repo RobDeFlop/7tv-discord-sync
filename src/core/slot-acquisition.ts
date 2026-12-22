@@ -77,7 +77,7 @@ export class SlotAcquisition {
   ): Promise<SlotOutcome> {
     const { emote, tier } = request;
     const ledger = synced.state.problemLedger;
-    if (tier === "trending" && ledger.observeKnownImageFailure(emote.id))
+    if (tier !== "requested" && ledger.observeKnownImageFailure(emote.id))
       return { kind: "skipped" };
 
     const { quota, plan } = await this.plan(synced, emote, tier);
@@ -102,6 +102,7 @@ export class SlotAcquisition {
       : await this.sevenTv.downloadImage(emote.id, synced.state.findRequested(emote.id)?.framing);
     if (!result.ok) {
       const problem = SlotAcquisition.imageFailure(emote, result.reason);
+      problem.fromSourceSet = tier === "source";
       if (ledger.observe(problem)) report.say("warning", problem.message);
       return { kind: "skipped" };
     }
