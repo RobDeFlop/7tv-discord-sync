@@ -38,6 +38,20 @@ export class MissingPermissionError extends DomainError {
   }
 }
 
+/** Discord refused this upload; the same image and name would be refused again. */
+export class EmojiRejectedError extends DomainError {
+  public constructor(
+    public readonly emojiName: string,
+    options?: ErrorOptions,
+  ) {
+    super(`Discord rejected the upload of ${emojiName}.`, options);
+  }
+
+  public toFeedback(): FeedbackMessage {
+    return { level: "error", text: this.message };
+  }
+}
+
 /** Discord freed the slot but rejected the replacement upload. */
 export class DisplacementError extends DomainError {
   public constructor(replacement: string, displaced: string, cause: unknown) {

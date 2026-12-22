@@ -59,6 +59,15 @@ export class ProblemLedger {
     return known.length > 0;
   }
 
+  /** A known rejected upload must not cost another Managed Emote its Slot. */
+  public observeKnownRejection(emoteId: SevenTvEmoteId): boolean {
+    const known = this.entries.find(
+      (entry) => entry.kind === "rejected" && entry.sevenTvEmoteId === emoteId,
+    );
+    if (known) this.observed.add(known);
+    return known !== undefined;
+  }
+
   /** A successful placement supersedes stale failures and pending entries for that emote. */
   public placed(emoteId: SevenTvEmoteId): void {
     this.sourcePending.delete(emoteId);

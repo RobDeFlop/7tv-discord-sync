@@ -55,7 +55,7 @@ export interface RequestedEmote {
   framing?: EmoteFraming;
 }
 
-export type ProblemKind = "skipped" | "too-large" | "renamed-with-suffix" | "pending";
+export type ProblemKind = "skipped" | "too-large" | "rejected" | "renamed-with-suffix" | "pending";
 
 export interface Problem {
   kind: ProblemKind;

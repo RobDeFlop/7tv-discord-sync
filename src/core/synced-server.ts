@@ -1,5 +1,6 @@
 import {
   uniqueEmoteName,
+  EmojiRejectedError,
   ManagedEmote,
   ServerQuotas,
   type Change,
@@ -12,7 +13,7 @@ import {
   type SlotOccupant,
 } from "../domain/index.ts";
 import { logger, Logger, LogLevel } from "../logger.ts";
-import type { DiscordPort, StorePort } from "../ports/index.ts";
+import type { DiscordPort, EmojiUpload, StorePort } from "../ports/index.ts";
 
 import type { SyncReport } from "./sync-report.ts";
 
@@ -116,12 +117,11 @@ export class SyncedServer {
    * the ServerState entry, the cleared problem and the `created` change always go together, then are saved.
    */
   public async place(
-    name: string,
-    image: EmojiImage,
+    emoji: EmojiUpload,
     identity: ManagedIdentity,
     report: SyncReport,
   ): Promise<DiscordEmoji> {
-    const created = await this.upload(name, image);
+    const created = await this.upload(emoji);
     this.own(created, identity);
     this.announce(created, identity, report);
     await this.save();
@@ -140,7 +140,13 @@ export class SyncedServer {
   ): Promise<ReplaceOutcome> {
     const { name, image, identity } = replacement;
     const stagingName = uniqueEmoteName("crop_preview", this.emojiNames()).name;
-    const staged = await this.upload(stagingName, image);
+    let staged: DiscordEmoji;
+    try {
+      staged = await this.upload({ name: stagingName, image });
+    } catch (cause) {
+      if (cause instanceof EmojiRejectedError) throw new EmojiRejectedError(name, { cause });
+      throw cause;
+    }
     const stagedEmote = this.own(staged, identity);
     await this.save();
     const originalEmoji = this.emojiOf(original);
@@ -243,8 +249,8 @@ export class SyncedServer {
     });
   }
 
-  private async upload(name: string, image: EmojiImage): Promise<DiscordEmoji> {
-    const created = await this.discord.createEmoji(this.id, { name, image });
+  private async upload(emoji: EmojiUpload): Promise<DiscordEmoji> {
+    const created = await this.discord.createEmoji(this.id, emoji);
     this.emojis = [...this.emojis, created];
     return created;
   }

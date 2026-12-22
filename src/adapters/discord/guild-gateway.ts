@@ -1,6 +1,6 @@
 import type { DiscordEmoji, EmojiImage, ServerId } from "../../domain/index.ts";
 
-/** Rate limits surface as RateLimitError. */
+/** Rate limits surface as RateLimitError, refused uploads as EmojiRejectedError. */
 export abstract class GuildGateway {
   public abstract get premiumTier(): number;
   public abstract canManageExpressions(): Promise<boolean>;

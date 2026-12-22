@@ -315,6 +315,16 @@ describe("Requested Emote proposal and confirmation", () => {
     expect(discord.emojis(S)).toContainEqual(original);
   });
 
+  test("a rejected staged upload is reported under the emote's name", async () => {
+    const { confirm, discord, original } = await replacement(false);
+    discord.rejectUploadsOf("crop_preview");
+    expect((await confirm()).feedback).toContainEqual({
+      level: "error",
+      text: "Discord rejected the upload of AA.",
+    });
+    expect(discord.emojis(S)).toContainEqual(original);
+  });
+
   test.each([false, true])(
     "reports the actual restoration outcome after a failed crop upload (restore fails: %p)",
     async (fails) => {

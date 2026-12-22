@@ -6,7 +6,7 @@ import {
   type WriteQueueProgress,
 } from "../domain/index.ts";
 
-/** A write hit Discord's rate limit; the queue waits and retries. */
+/** A write hit Discord's rate limit. */
 export class RateLimitError extends Error {
   public constructor(
     public readonly retryAfterMs: number,
@@ -14,6 +14,13 @@ export class RateLimitError extends Error {
   ) {
     super(`Rate limited, retry after ${retryAfterMs}ms`, options);
   }
+}
+
+export interface EmojiUpload {
+  readonly name: string;
+  readonly image: EmojiImage;
+  /** Only for a Crop or its backup after deleting the original. */
+  readonly waitOutRateLimit?: boolean;
 }
 
 export abstract class DiscordPort {
@@ -31,10 +38,13 @@ export abstract class DiscordPort {
     server: ServerId,
     emoji: DiscordEmoji,
   ): Promise<EmojiImage | null>;
-  public abstract createEmoji(
-    server: ServerId,
-    emoji: { name: string; image: EmojiImage },
-  ): Promise<DiscordEmoji>;
+  /**
+   * Throws EmojiRejectedError for a refused image or name. Automatic syncs retry a rejected
+   * Source Set upload only in a free slot. Limits over 10 seconds throw RateLimitError so
+   * sync can resume later without replaying direct commands. Delete-first Crop uploads and
+   * restores can wait longer, still subject to the queue's attempt limit (five by default).
+   */
+  public abstract createEmoji(server: ServerId, emoji: EmojiUpload): Promise<DiscordEmoji>;
   public abstract renameEmoji(server: ServerId, emojiId: string, name: string): Promise<void>;
   public abstract deleteEmoji(server: ServerId, emojiId: string): Promise<void>;
 

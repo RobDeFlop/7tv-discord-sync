@@ -1,4 +1,5 @@
 import {
+  EmojiRejectedError,
   InvalidLinkError,
   MissingPermissionError,
   ServerQuotas,
@@ -24,6 +25,7 @@ import {
   DiscordPort,
   SevenTvPort,
   StorePort,
+  type EmojiUpload,
   type ImageOptions,
   type ImageResult,
   type SevenTvChange,
@@ -83,6 +85,13 @@ export class FakeDiscord extends DiscordPort {
       ...(this.transientCreateFailures.get(id) ?? []),
       ...errors,
     ]);
+  }
+
+  private readonly rejectedNames = new Set<string>();
+
+  /** Make every upload under `name` fail as Discord refusing it. */
+  public rejectUploadsOf(name: string): void {
+    this.rejectedNames.add(name);
   }
 
   private readonly deleteFailures = new Map<ServerId, Error[]>();
@@ -163,10 +172,7 @@ export class FakeDiscord extends DiscordPort {
     return this.emojiImageSnapshot(emoji.id);
   }
 
-  public async createEmoji(
-    id: ServerId,
-    emoji: { name: string; image: EmojiImage },
-  ): Promise<DiscordEmoji> {
+  public async createEmoji(id: ServerId, emoji: EmojiUpload): Promise<DiscordEmoji> {
     const s = this.server(id);
     this.assertCanManage(id);
     const transient = this.transientCreateFailures.get(id)?.shift();
@@ -176,6 +182,7 @@ export class FakeDiscord extends DiscordPort {
       if (failure.remaining <= 0) throw failure.error;
       failure.remaining--;
     }
+    if (this.rejectedNames.has(emoji.name)) throw new EmojiRejectedError(emoji.name);
     const limit = new ServerQuotas(s.boostLevel).limit();
     const used = s.emojis.filter((e) => e.animated === emoji.image.animated).length;
     if (used >= limit) throw new Error("Maximum number of emojis reached");
