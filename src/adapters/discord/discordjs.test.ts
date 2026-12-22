@@ -190,20 +190,27 @@ describe("DiscordJsGuild rejected uploads", () => {
     return { cause, result };
   };
 
-  test("maps a refused upload to EmojiRejectedError", async () => {
-    const logged = spyOn(console, "warn").mockImplementation(noOp);
-    try {
-      expect(await upload(400, 50035).result).toBeInstanceOf(EmojiRejectedError);
-    } finally {
-      logged.mockRestore();
-    }
-  });
+  test.each([50035, 50045, 50046, 50138])(
+    "maps HTTP 400 code %p to a rejection with the upload name and cause",
+    async (code) => {
+      const logged = spyOn(console, "warn").mockImplementation(noOp);
+      try {
+        const { cause, result } = upload(400, code);
+        const error = await result;
+        expect(error).toBeInstanceOf(EmojiRejectedError);
+        expect(error).toMatchObject({ emojiName: "pog", cause });
+      } finally {
+        logged.mockRestore();
+      }
+    },
+  );
 
   test.each([
     [400, 30008],
     [400, 30018],
     [400, 40006],
     [403, 50013],
+    [403, 50035],
     [500, 0],
   ])("passes status %p code %p through", async (status, code) => {
     const { cause, result } = upload(status, code);

@@ -16,6 +16,13 @@ export class RateLimitError extends Error {
   }
 }
 
+export interface EmojiUpload {
+  readonly name: string;
+  readonly image: EmojiImage;
+  /** Only for a Crop or its backup after deleting the original. */
+  readonly waitOutRateLimit?: boolean;
+}
+
 export abstract class DiscordPort {
   /** Discord rejects emoji uploads of 256 KB or more. */
   public static readonly EMOJI_MAX_KB = 256;
@@ -32,13 +39,12 @@ export abstract class DiscordPort {
     emoji: DiscordEmoji,
   ): Promise<EmojiImage | null>;
   /**
-   * Throws EmojiRejectedError when Discord refuses this image or name. A long rate limit throws
-   * RateLimitError unless `waitOutRateLimit` is set.
+   * Throws EmojiRejectedError for a refused image or name. Automatic syncs retry a rejected
+   * Source Set upload only in a free slot. Limits over 10 seconds throw RateLimitError so
+   * sync can resume later without replaying direct commands. Delete-first Crop uploads and
+   * restores can wait longer, still subject to the queue's attempt limit (five by default).
    */
-  public abstract createEmoji(
-    server: ServerId,
-    emoji: { name: string; image: EmojiImage; waitOutRateLimit?: boolean },
-  ): Promise<DiscordEmoji>;
+  public abstract createEmoji(server: ServerId, emoji: EmojiUpload): Promise<DiscordEmoji>;
   public abstract renameEmoji(server: ServerId, emojiId: string, name: string): Promise<void>;
   public abstract deleteEmoji(server: ServerId, emojiId: string): Promise<void>;
 

@@ -1,9 +1,9 @@
 import { expect, jest, test } from "bun:test";
 import { FakeDiscord, FakeSevenTv, FakeStore, noOp } from "../testing/fakes.ts";
-import { RateLimitError } from "../ports/index.ts";
+import { RateLimitError, type EmojiUpload } from "../ports/index.ts";
 import { WriteQueue } from "../adapters/discord/write-queue.ts";
 import { SyncCore, type SyncUpdate } from "./index.ts";
-import type { DiscordEmoji, EmojiImage, ServerId } from "../domain/index.ts";
+import type { DiscordEmoji, ServerId } from "../domain/index.ts";
 import { ServerLock } from "./server-lock.ts";
 import { MAX_CONCURRENT_RECONCILES, SyncScheduler } from "./sync-scheduler.ts";
 
@@ -21,11 +21,8 @@ class ReservingLock extends ServerLock {
 class QueuedDiscord extends FakeDiscord {
   private readonly queue = new WriteQueue();
 
-  public override createEmoji(
-    server: ServerId,
-    emoji: { name: string; image: EmojiImage },
-  ): Promise<DiscordEmoji> {
-    return this.queue.enqueue(server, () => super.createEmoji(server, emoji));
+  public override createEmoji(server: ServerId, emoji: EmojiUpload): Promise<DiscordEmoji> {
+    return this.queue.enqueue(server, emoji, () => super.createEmoji(server, emoji));
   }
 }
 

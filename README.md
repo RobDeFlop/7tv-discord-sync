@@ -92,6 +92,10 @@ An emote higher in the list pushes out one lower in the list. Animated emotes ar
 
 ### Sync results
 
+The bot retries Discord writes after waits of up to 10 seconds, with at most five attempts per write. For longer waits, the sync pauses for that Server and resumes from saved state. The bot does not replay a direct command. If a Square crop requires deleting the original first, both the crop upload and any backup upload wait through longer limits, still with at most five attempts each. That Server stays locked during the wait.
+
+If Discord rejects an emote's name or image, the sync lists it in `/status` and continues. While the problem is saved, Trending Fill skips the emote and the Source Set retries it only in a free Slot. You can still try `/emote add`. If a staged crop cannot be rolled back, the next sync removes the extra emoji.
+
 Results arrive as colour-coded cards: green when everything worked, amber for warnings or a rate-limit pause, red when something failed. Added, removed, renamed and kept emojis are listed separately. Where the bot lacks **Embed Links**, the same card is sent as plain text.
 
 `/sync`, `/source link`, and `/config trending` acknowledge immediately in a private reply. The bot edits that same reply with the result, including any pause and resumption due to Discord rate limits. If Discord's roughly 15-minute edit window passes or the edit fails, the bot posts the result to the configured log channel. `/status` shows the latest sync summary since startup and any saved problems, even without a log channel. Automatic syncs that have nothing to report do not replace that summary.

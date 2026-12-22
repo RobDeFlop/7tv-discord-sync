@@ -92,7 +92,7 @@ describe("Slot acquisition", () => {
   });
 
   test("a sync displaces for a rejected upload once, then leaves the Slot alone", async () => {
-    const { acquire, discord, synced } = setup(49, true);
+    const { acquire, discord, synced, store } = setup(49, true);
     discord.rejectUploadsOf(emote.name);
     expect(await acquire()).toEqual({ kind: "skipped" });
     expect(synced.state.problems).toMatchObject([
@@ -101,7 +101,7 @@ describe("Slot acquisition", () => {
     ]);
 
     const refill = discord.seedEmoji(S, { name: "Refill", animated: false });
-    const next = new SyncedServer(S, synced.state, discord.emojis(S), discord);
+    const next = new SyncedServer(S, synced.state, discord.emojis(S), { discord, store });
     next.state.addManagedEmote(new ManagedEmote(refill.id, "refill", "trending", "static"));
     const again = new SlotAcquisition(new FakeSevenTv());
     expect(await again.acquire(next, new SyncReport(), { emote, tier: "source" })).toEqual({

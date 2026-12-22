@@ -4,9 +4,14 @@ import {
   type EmojiImage,
   type ServerId,
 } from "../../domain/index.ts";
-import { DiscordPort } from "../../ports/index.ts";
+import { DiscordPort, type EmojiUpload } from "../../ports/index.ts";
 import type { GuildGateway, GuildProvider } from "./guild-gateway.ts";
-import { RateLimitError, WriteQueue, type QueueProgress } from "./write-queue.ts";
+import {
+  RateLimitError,
+  WriteQueue,
+  type QueueProgress,
+  type WriteOptions,
+} from "./write-queue.ts";
 
 export class DiscordAdapter extends DiscordPort {
   public constructor(
@@ -39,39 +44,28 @@ export class DiscordAdapter extends DiscordPort {
     return (await this.guilds.getGuild(server)).downloadEmojiImage(emoji);
   }
 
-  public createEmoji(
-    server: ServerId,
-    emoji: { name: string; image: EmojiImage; waitOutRateLimit?: boolean },
-  ): Promise<DiscordEmoji> {
-    return this.write(
-      server,
-      (g) => g.createEmoji(emoji.name, emoji.image),
-      emoji.waitOutRateLimit,
-    );
+  public createEmoji(server: ServerId, emoji: EmojiUpload): Promise<DiscordEmoji> {
+    return this.write(server, emoji, (g) => g.createEmoji(emoji.name, emoji.image));
   }
 
   public renameEmoji(server: ServerId, emojiId: string, name: string): Promise<void> {
-    return this.write(server, (g) => g.renameEmoji(emojiId, name));
+    return this.write(server, {}, (g) => g.renameEmoji(emojiId, name));
   }
 
   public deleteEmoji(server: ServerId, emojiId: string): Promise<void> {
-    return this.write(server, (g) => g.deleteEmoji(emojiId));
+    return this.write(server, {}, (g) => g.deleteEmoji(emojiId));
   }
 
   private write<T>(
     server: ServerId,
+    options: WriteOptions,
     op: (guild: GuildGateway) => Promise<T>,
-    waitOut?: boolean,
   ): Promise<T> {
-    return this.queue.enqueue(
-      server,
-      async () => {
-        const guild = await this.guilds.getGuild(server);
-        if (!(await guild.canManageExpressions())) throw new MissingPermissionError(server);
-        return op(guild);
-      },
-      waitOut,
-    );
+    return this.queue.enqueue(server, options, async () => {
+      const guild = await this.guilds.getGuild(server);
+      if (!(await guild.canManageExpressions())) throw new MissingPermissionError(server);
+      return op(guild);
+    });
   }
 }
 

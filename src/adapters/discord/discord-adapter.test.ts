@@ -1,5 +1,7 @@
 import { describe, expect, jest, test } from "bun:test";
+import { SyncCore } from "../../core/index.ts";
 import type { EmojiImage } from "../../domain/index.ts";
+import { FakeSevenTv, FakeStore } from "../../testing/fakes.ts";
 import { DiscordAdapter, MissingPermissionError, RateLimitError } from "./discord-adapter.ts";
 import { GuildGateway, GuildProvider } from "./guild-gateway.ts";
 import { defined } from "../../testing/assert.ts";
@@ -10,6 +12,7 @@ class TestGuild extends GuildGateway {
   public readonly emojis = new Map<string, Emoji>();
   public readonly calls: string[] = [];
   public readonly failures: unknown[] = [];
+  private readonly images = new Map<string, EmojiImage>();
   private n = 1;
 
   public constructor(
@@ -28,7 +31,7 @@ class TestGuild extends GuildGateway {
   }
 
   public async downloadEmojiImage(emoji: Emoji): Promise<EmojiImage | null> {
-    return this.emojis.has(emoji.id) ? img(emoji.animated) : null;
+    return this.images.get(emoji.id) ?? null;
   }
 
   public async createEmoji(name: string, image: EmojiImage): Promise<Emoji> {
@@ -37,6 +40,7 @@ class TestGuild extends GuildGateway {
     if (f) throw f;
     const e = { id: `e${this.n++}`, name, animated: image.animated };
     this.emojis.set(e.id, e);
+    this.images.set(e.id, image);
     return e;
   }
 
@@ -48,6 +52,7 @@ class TestGuild extends GuildGateway {
   public async deleteEmoji(id: string): Promise<void> {
     this.calls.push(`delete ${id}`);
     this.emojis.delete(id);
+    this.images.delete(id);
   }
 }
 
@@ -68,6 +73,12 @@ function fakeGuild(opts: { premiumTier?: number; canManage?: boolean } = {}) {
 
 function setup(guilds: Record<string, GuildGateway>) {
   return new DiscordAdapter(new TestGuilds(guilds));
+}
+
+function flushQueue(): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  setImmediate(resolve);
+  return promise;
 }
 
 const img = (animated: boolean) => ({ bytes: new Uint8Array([animated ? 1 : 0]), animated });
@@ -116,7 +127,7 @@ describe("DiscordAdapter", () => {
       g.failures.push(new RateLimitError(3_000));
       const adapter = setup({ s: g.guild });
       const result = adapter.createEmoji("s", { name: "pog", image: img(false) });
-      await new Promise<void>((resolve) => setImmediate(resolve));
+      await flushQueue();
       expect(adapter.queueProgress("s")).toEqual({ pending: 1, retryingAt: start + 3_000 });
       jest.advanceTimersByTime(3_000);
       expect((await result).name).toBe("pog");
@@ -125,6 +136,68 @@ describe("DiscordAdapter", () => {
       jest.useRealTimers();
     }
   });
+
+  test.each(["crop", "backup"])(
+    "after deleting the original, waits out a long rate limit on the %s upload",
+    async (upload) => {
+      const { guild, failures } = fakeGuild();
+      const sevenTv = new FakeSevenTv();
+      const store = new FakeStore();
+      const core = new SyncCore(sevenTv, setup({ s: guild }), store);
+      jest.useFakeTimers();
+      try {
+        sevenTv.addUser({ id: "u1", username: "streamer", activeSetId: "setA" });
+        const emote = { id: "a", name: "AA", animated: false };
+        sevenTv.addEmote(emote);
+        sevenTv.setEmotes("setA", "Main", ["a"]);
+        sevenTv.setImageSize("a", 16);
+        await core.linkSourceSet("s", "https://7tv.app/users/u1");
+        const original = defined((await guild.listEmojis())[0]);
+        const backup = defined(await guild.downloadEmojiImage(original));
+        const reserved: Emoji[] = [];
+        for (let i = 0; i < 49; i++) reserved.push(await guild.createEmoji(`hand${i}`, img(false)));
+        sevenTv.setArtworkSize("a", 8, 4);
+        const preview = await core.prepareEmoteCrop("s", emote, { offset: 1 });
+        if (preview.kind !== "replace") throw new Error("Expected a replacement");
+
+        if (upload === "backup") failures.push(new Error("crop failed"));
+        const delay = 30_000;
+        failures.push(new RateLimitError(delay));
+        const result = core.addEmote("s", preview);
+        await flushQueue();
+        expect(await guild.listEmojis()).toEqual(reserved);
+        jest.advanceTimersByTime(delay - 1);
+        await flushQueue();
+        expect(await guild.listEmojis()).toEqual(reserved);
+        jest.advanceTimersByTime(1);
+
+        const { feedback } = await result;
+        const state = await store.load("s");
+        const managed = defined(state.findManaged("a"));
+        const current = defined(guild.emojis.get(managed.discordEmojiId));
+        expect(current.id).not.toBe(original.id);
+        expect(current.name).toBe("AA");
+        expect(await guild.listEmojis()).toEqual([...reserved, current]);
+        const image = await guild.downloadEmojiImage(current);
+        if (upload === "backup") {
+          expect(image).toEqual(backup);
+          expect(managed.tier).toBe("source");
+          expect(state.findRequested("a")).toBeUndefined();
+          expect(feedback).toContainEqual({
+            level: "error",
+            text: "Crop upload failed. Restored the original image of AA with a new Discord ID.",
+          });
+        } else {
+          expect(image).toEqual(preview.previewImage);
+          expect(managed.tier).toBe("requested");
+          expect(state.findRequested("a")?.framing).toEqual({ offset: 1 });
+        }
+      } finally {
+        jest.useRealTimers();
+        await core.stop();
+      }
+    },
+  );
 
   test("writes without Manage Expressions fail with MissingPermissionError", async () => {
     const g = fakeGuild({ canManage: false });

@@ -376,13 +376,13 @@ export class RequestedEmoteProposals {
     // The deletion's save dropped the request; save it again before the uploads.
     await synced.save();
     try {
-      await synced.place(name, image, identity, report, true);
+      await synced.place({ name, image, waitOutRateLimit: true }, identity, report);
     } catch (error) {
       // The name is only on the Server if the upload worked and saving it failed.
       if (synced.findEmojiByName(name)) throw error;
       RequestedEmoteProposals.logFailure(synced, "upload_crop", error);
       try {
-        await synced.place(name, backup, original, report, true);
+        await synced.place({ name, image: backup, waitOutRateLimit: true }, original, report);
         report.say(
           "error",
           `Crop upload failed. Restored the original image of ${name} with a new Discord ID.`,

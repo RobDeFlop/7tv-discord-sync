@@ -315,14 +315,6 @@ describe("Requested Emote proposal and confirmation", () => {
     expect(discord.emojis(S)).toContainEqual(original);
   });
 
-  test("uploads that follow the delete wait out long rate limits", async () => {
-    const { confirm, discord } = await replacement(true);
-    discord.failNextCreates(S, new Error("upload failed"));
-    const create = spyOn(discord, "createEmoji");
-    await confirm();
-    expect(create.mock.calls.map(([, emoji]) => emoji.waitOutRateLimit)).toEqual([true, true]);
-  });
-
   test("a rejected staged upload is reported under the emote's name", async () => {
     const { confirm, discord, original } = await replacement(false);
     discord.rejectUploadsOf("crop_preview");

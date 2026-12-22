@@ -1,6 +1,8 @@
-import { RateLimitError } from "../../ports/discord-port.ts";
+import { RateLimitError, type EmojiUpload } from "../../ports/index.ts";
 
 export { RateLimitError };
+
+export type WriteOptions = Pick<EmojiUpload, "waitOutRateLimit">;
 
 export interface QueueProgress {
   /** Tasks not yet finished, including the one running or waiting to retry. */
@@ -33,8 +35,7 @@ export class WriteQueue {
     this.maxAttempts = opts.maxAttempts ?? WriteQueue.DEFAULT_MAX_ATTEMPTS;
   }
 
-  /** `waitOut` also sleeps through long limits, for a write that follows a delete and cannot be replayed. */
-  public enqueue<T>(key: string, task: () => Promise<T>, waitOut = false): Promise<T> {
+  public enqueue<T>(key: string, options: WriteOptions, task: () => Promise<T>): Promise<T> {
     let lane = this.lanes.get(key);
     if (!lane) {
       lane = { jobs: [], running: false, retryingAt: null };
@@ -44,7 +45,7 @@ export class WriteQueue {
     const promise = new Promise<T>((resolve, reject) => {
       l.jobs.push(async (activeLane) => {
         try {
-          const result = await this.attempt(activeLane, task, waitOut);
+          const result = await this.attempt(activeLane, options, task);
           return () => resolve(result);
         } catch (error) {
           return () => reject(error);
@@ -71,14 +72,14 @@ export class WriteQueue {
     lane.running = false;
   }
 
-  private async attempt<T>(lane: Lane, task: () => Promise<T>, waitOut: boolean): Promise<T> {
+  private async attempt<T>(lane: Lane, options: WriteOptions, task: () => Promise<T>): Promise<T> {
     for (let n = 1; ; n++) {
       try {
         return await task();
       } catch (e) {
         if (
           !(e instanceof RateLimitError) ||
-          (!waitOut && e.retryAfterMs > WriteQueue.MAX_WAIT_MS) ||
+          (!options.waitOutRateLimit && e.retryAfterMs > WriteQueue.MAX_WAIT_MS) ||
           n >= this.maxAttempts
         )
           throw e;

@@ -25,6 +25,7 @@ import {
   DiscordPort,
   SevenTvPort,
   StorePort,
+  type EmojiUpload,
   type ImageOptions,
   type ImageResult,
   type SevenTvChange,
@@ -171,10 +172,7 @@ export class FakeDiscord extends DiscordPort {
     return this.emojiImageSnapshot(emoji.id);
   }
 
-  public async createEmoji(
-    id: ServerId,
-    emoji: { name: string; image: EmojiImage; waitOutRateLimit?: boolean },
-  ): Promise<DiscordEmoji> {
+  public async createEmoji(id: ServerId, emoji: EmojiUpload): Promise<DiscordEmoji> {
     const s = this.server(id);
     this.assertCanManage(id);
     const transient = this.transientCreateFailures.get(id)?.shift();

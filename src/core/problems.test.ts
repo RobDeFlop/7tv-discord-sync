@@ -2,6 +2,8 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { SetTrendingCommand, SyncCore } from "./index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore } from "../testing/fakes.ts";
 import { addRequestedEmote } from "../testing/requested-emotes.ts";
+import { EmojiRejectedError } from "../domain/index.ts";
+import { defined } from "../testing/assert.ts";
 
 const S = "server-1";
 const userLink = "https://7tv.app/users/u1";
@@ -30,6 +32,30 @@ const warnings = (r: { feedback: { level: string; text: string }[] }) =>
   r.feedback.filter((f) => f.level === "warning");
 
 describe("problems only show what is current", () => {
+  test.each(["getSet", "getUser"] as const)(
+    "an unavailable %s preserves only failures seen in the Source Set",
+    async (lookup) => {
+      const { sevenTv, core, emotes, problems } = setup();
+      emotes(["a", "b", "t", "new"]);
+      for (const id of ["a", "b", "t"]) sevenTv.setImageSize(id, TOO_BIG);
+      sevenTv.setEmotes("setA", "Main", ["a", "b"]);
+      sevenTv.setTrending("week", ["b", "t"]);
+      await core.linkSourceSet(S, userLink);
+      await core.apply(S, new SetTrendingCommand(true));
+      const failures = async () => (await problems()).map((p) => p.sevenTvEmoteId).sort();
+      expect(await failures()).toEqual(["a", "b", "t"]);
+      sevenTv.setTrending("week", ["new"]);
+      const unavailable = spyOn(sevenTv, lookup).mockResolvedValueOnce(null);
+      if (lookup === "getSet") await core.apply(S, new SetTrendingCommand(false));
+      else await core.reconcile(S);
+      unavailable.mockRestore();
+      expect(await failures()).toEqual(["a", "b"]);
+      sevenTv.setEmotes("setA", "Main", []);
+      await core.reconcile(S);
+      expect(await problems()).toEqual([]);
+    },
+  );
+
   test("a too-large problem goes away when the emote leaves the Source Set", async () => {
     const { sevenTv, core, emotes, problems } = setup();
     emotes(["big"]);
@@ -241,6 +267,62 @@ describe("removing a mirrored emote", () => {
 });
 
 describe("uploads Discord rejects", () => {
+  test("a rejected upload leaves the last free Slot for the next Source Set emote", async () => {
+    const { discord, sevenTv, core, emotes, problems } = setup();
+    for (let i = 0; i < 48; i++) discord.seedEmoji(S, { name: `hand${i}`, animated: false });
+    const reserved = discord.emojis(S);
+    emotes(["a", "b", "c"]);
+    sevenTv.setEmotes("setA", "Main", ["a"]);
+    await core.linkSourceSet(S, userLink);
+    sevenTv.setEmotes("setA", "Main", ["a", "b", "c"]);
+    discord.failNextCreates(S, new EmojiRejectedError("BB"));
+    await core.reconcile(S);
+    expect(discord.emojis(S)).toEqual([
+      ...reserved,
+      expect.objectContaining({ name: "AA" }),
+      expect.objectContaining({ name: "CC" }),
+    ]);
+    expect(await problems()).toMatchObject([{ kind: "rejected", sevenTvEmoteId: "b" }]);
+  });
+
+  test.each([false, true])(
+    "a rejected Source Set upload retries only in a free Slot (all Slots reserved in between: %p)",
+    async (reserveAll) => {
+      const { discord, sevenTv, core, emotes, problems } = setup();
+      for (let i = 0; i < 49; i++) discord.seedEmoji(S, { name: `hand${i}`, animated: false });
+      emotes(["b", "t"]);
+      sevenTv.setTrending("week", ["t"]);
+      await core.apply(S, new SetTrendingCommand(true));
+      const trending = () => defined(discord.emojis(S).find((emoji) => emoji.name === "TT"));
+      const original = trending();
+      sevenTv.setEmotes("setA", "Main", ["b"]);
+      discord.failNextCreates(S, new EmojiRejectedError("BB"));
+      await core.linkSourceSet(S, userLink);
+      expect(trending().id).not.toBe(original.id);
+      if (reserveAll) {
+        discord.removeEmojiByHand(S, trending().id);
+        const extra = discord.seedEmoji(S, { name: "extra", animated: false });
+        await core.reconcile(S);
+        expect((await core.status(S)).problems).toContainEqual(
+          expect.objectContaining({ kind: "pending", sevenTvEmoteId: "b" }),
+        );
+        discord.removeEmojiByHand(S, extra.id);
+      }
+      const unavailable = spyOn(sevenTv, "getSet").mockResolvedValueOnce(null);
+      await core.reconcile(S);
+      unavailable.mockRestore();
+      expect(await problems()).toMatchObject([{ kind: "rejected", sevenTvEmoteId: "b" }]);
+      const refill = trending();
+      await core.reconcile(S);
+      expect(trending()).toEqual(refill);
+      expect(sevenTv.downloadCount("b")).toBe(1);
+      discord.removeEmojiByHand(S, refill.id);
+      await core.reconcile(S);
+      expect(discord.emojis(S)).toContainEqual(expect.objectContaining({ name: "BB" }));
+      expect((await core.status(S)).problems).toEqual([]);
+    },
+  );
+
   test("one rejected Source Set emote does not stop the later ones or Trending Fill", async () => {
     const { discord, sevenTv, core, emotes, names, problems } = setup();
     emotes(["a", "b", "c", "t"]);
