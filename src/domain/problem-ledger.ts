@@ -20,9 +20,14 @@ export class ProblemLedger {
   public observe(problem: Problem): boolean {
     const existing = this.entries.find((entry) => ProblemLedger.sameSubject(entry, problem));
     if (existing?.message === problem.message && existing.retryable === problem.retryable) {
+      if (problem.fromSourceSet) existing.fromSourceSet = true;
       this.observed.add(existing);
     } else {
       const entry = { ...problem };
+      if (existing && !problem.fromSourceSet) {
+        if (existing.fromSourceSet === undefined) delete entry.fromSourceSet;
+        else entry.fromSourceSet = existing.fromSourceSet;
+      }
       this.entries = this.entries.filter((item) => !ProblemLedger.sameSubject(item, problem));
       if (existing) this.observed.delete(existing);
       this.entries.push(entry);
@@ -79,6 +84,11 @@ export class ProblemLedger {
     );
     for (const problem of this.sourcePending.values()) this.observe(problem);
     this.sourcePending.clear();
+    // Only Source Set observations are known before Trending Fill runs.
+    for (const entry of this.entries) {
+      if (entry.kind !== "pending" && entry.kind !== "renamed-with-suffix")
+        entry.fromSourceSet = this.observed.has(entry);
+    }
     this.sourceReviewed = true;
   }
 
@@ -90,13 +100,10 @@ export class ProblemLedger {
   public closeReconcile(managed: readonly ManagedEmote[]): void {
     const live = new Set(managed.map((emote) => emote.sevenTvEmoteId));
     this.entries = this.entries.filter((entry) => {
-      // A Source Set that could not be read observed nothing, so forget no failure.
-      if (ProblemLedger.isImageFailure(entry))
-        return !this.sourceReviewed || this.observed.has(entry);
-      if (entry.kind === "pending" && this.sourceReviewed) return this.observed.has(entry);
+      if (entry.kind === "pending") return !this.sourceReviewed || this.observed.has(entry);
       if (entry.kind === "renamed-with-suffix")
         return entry.sevenTvEmoteId !== undefined && live.has(entry.sevenTvEmoteId);
-      return true;
+      return this.observed.has(entry) || (!this.sourceReviewed && (entry.fromSourceSet ?? true));
     });
     this.observed.clear();
     this.sourceReviewed = false;

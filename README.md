@@ -88,7 +88,7 @@ Discord limits static and animated emojis separately (50, 100, 150 or 250 each, 
 
 A sync can replace your trending emotes. It removes the ones that dropped out of the top 150 of the current list, for example after you switch from `week` to `day`, then fills free slots in trending order. If the sync cannot fetch the list, or the list is empty, the sync removes no trending emotes.
 
-An emote higher in the list pushes out one lower in the list. Animated emotes are converted and shrunk to fit Discord's 256 KB limit. During sync, an emote that can't be shrunk enough is skipped and listed in `/status`. Later syncs don't download it again. The same goes for an image that fails to download or convert for good. To retry one, add it with `/emote add`.
+An emote higher in the list pushes out one lower in the list. Animated emotes are converted and shrunk to fit Discord's 256 KB limit. If an image still exceeds the limit or fails permanently, syncs skip it while the problem appears in `/status`. A complete sync clears the problem once the emote leaves both the Source Set and Trending Fill. Adding it back then retries the download. You can also retry right away with `/emote add`.
 
 ### Sync results
 

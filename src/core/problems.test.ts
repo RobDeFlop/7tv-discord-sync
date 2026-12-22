@@ -30,6 +30,30 @@ const warnings = (r: { feedback: { level: string; text: string }[] }) =>
   r.feedback.filter((f) => f.level === "warning");
 
 describe("problems only show what is current", () => {
+  test.each(["getSet", "getUser"] as const)(
+    "an unavailable %s preserves only failures seen in the Source Set",
+    async (lookup) => {
+      const { sevenTv, core, emotes, problems } = setup();
+      emotes(["a", "b", "t", "new"]);
+      for (const id of ["a", "b", "t"]) sevenTv.setImageSize(id, TOO_BIG);
+      sevenTv.setEmotes("setA", "Main", ["a", "b"]);
+      sevenTv.setTrending("week", ["b", "t"]);
+      await core.linkSourceSet(S, userLink);
+      await core.apply(S, new SetTrendingCommand(true));
+      const failures = async () => (await problems()).map((p) => p.sevenTvEmoteId).sort();
+      expect(await failures()).toEqual(["a", "b", "t"]);
+      sevenTv.setTrending("week", ["new"]);
+      const unavailable = spyOn(sevenTv, lookup).mockResolvedValueOnce(null);
+      if (lookup === "getSet") await core.apply(S, new SetTrendingCommand(false));
+      else await core.reconcile(S);
+      unavailable.mockRestore();
+      expect(await failures()).toEqual(["a", "b"]);
+      sevenTv.setEmotes("setA", "Main", []);
+      await core.reconcile(S);
+      expect(await problems()).toEqual([]);
+    },
+  );
+
   test("a too-large problem goes away when the emote leaves the Source Set", async () => {
     const { sevenTv, core, emotes, problems } = setup();
     emotes(["big"]);
@@ -195,6 +219,19 @@ describe("Trending Fill and Source Set renames are no longer silent", () => {
 });
 
 describe("the Source Set remembers image failures", () => {
+  test("a Trending Fill failure moves to the Source Set without another download", async () => {
+    const { sevenTv, core, emotes, problems } = setup();
+    emotes(["big"]);
+    sevenTv.setImageSize("big", TOO_BIG);
+    sevenTv.setTrending("week", ["big"]);
+    await core.apply(S, new SetTrendingCommand(true));
+    sevenTv.setEmotes("setA", "Main", ["big"]);
+    await core.linkSourceSet(S, userLink);
+    await core.apply(S, new SetTrendingCommand(false));
+    expect(await problems()).toMatchObject([{ kind: "too-large", sevenTvEmoteId: "big" }]);
+    expect(sevenTv.downloadCount("big")).toBe(1);
+  });
+
   test.each(["too-large", "skipped"])(
     "a %s emote is not downloaded again and stays in the problems",
     async (kind) => {

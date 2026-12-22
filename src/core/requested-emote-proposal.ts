@@ -139,7 +139,7 @@ export class RequestedEmoteProposals {
           : `Confirming uploads this crop with a new Discord ID, then deletes the old ${existing.name}.`,
       };
     }
-    const slot = existing ? undefined : await this.allocator.preview(synced, emote, image);
+    const slot = existing ? undefined : await this.allocator.preview(synced, emote);
     return {
       kind: "upload",
       emote: snapshot,

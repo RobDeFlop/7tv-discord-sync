@@ -37,6 +37,35 @@ describe("the per-run problem ledger", () => {
     expect(gone.observe(imageFailure)).toBe(true);
   });
 
+  test("an unread Source Set preserves unknown origins until a complete review", () => {
+    const legacy = new ProblemLedger([imageFailure]);
+    legacy.closeReconcile([]);
+    expect(legacy.snapshot()).toEqual([imageFailure]);
+    const next = new ProblemLedger(legacy.snapshot());
+    next.closeSourceSet();
+    next.closeReconcile([]);
+    expect(next.snapshot()).toEqual([]);
+  });
+
+  test("a shared failure becomes Trending Fill only after leaving the Source Set", () => {
+    const trending = { ...imageFailure, fromSourceSet: false };
+    const ledger = new ProblemLedger([trending]);
+    expect(ledger.observe({ ...imageFailure, fromSourceSet: true })).toBe(false);
+    ledger.closeSourceSet();
+    ledger.observe({ ...trending, message: "Still too large" });
+    ledger.closeReconcile([]);
+    const next = new ProblemLedger(ledger.snapshot());
+    next.closeReconcile([]);
+    expect(next.snapshot()).toMatchObject([{ fromSourceSet: true }]);
+    next.closeSourceSet();
+    next.observeKnownImageFailure("big");
+    next.closeReconcile([]);
+    expect(next.snapshot()).toMatchObject([{ fromSourceSet: false }]);
+    const gone = new ProblemLedger(next.snapshot());
+    gone.closeReconcile([]);
+    expect(gone.snapshot()).toEqual([]);
+  });
+
   test("rebuilds pending in observation order only after a complete Source Set review", () => {
     const ledger = new ProblemLedger([pending("b"), pending("a"), pending("gone")]);
     expect(ledger.observeSourcePending("a", pending("a").message)).toBe(false);
