@@ -56,6 +56,9 @@ describe.skipIf(!url)("PostgresStore (needs TEST_DATABASE_URL)", () => {
     await store.save(a, ServerState.fromSnapshot(sample));
     await store.save(b, ServerState.empty());
     expect(await store.listServers()).toEqual(expect.arrayContaining([a, b]));
+    const trending = await store.listTrendingServers();
+    expect(trending).toContain(a);
+    expect(trending).not.toContain(b);
     await store.remove(a);
     expect(await snapshotOf(a)).toEqual(empty);
     expect(await store.listServers()).not.toContain(a);

@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
@@ -65,6 +65,14 @@ export class PostgresStore extends StorePort {
   public async listServers(): Promise<ServerId[]> {
     const rows = await this.db.select({ id: servers.serverId }).from(servers);
     return rows.map((r) => r.id);
+  }
+
+  public async listTrendingServers(): Promise<ServerId[]> {
+    const rows = await this.db
+      .select({ id: servers.serverId })
+      .from(servers)
+      .where(sql`${servers.trending} @> '{"enabled":true}'::jsonb`);
+    return rows.map((row) => row.id);
   }
 
   public async remove(server: ServerId): Promise<void> {

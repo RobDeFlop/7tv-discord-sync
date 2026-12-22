@@ -100,6 +100,8 @@ Results arrive as colour-coded cards: green when everything worked, amber for wa
 
 The bot also syncs on its own when it joins a Server, when emojis change, when the boost level changes, when the Source Set changes, and once for each Server at startup. Automatic sync feedback goes to the configured log channel.
 
+If you enable Trending Fill, the bot also requests a sync every hour, starting one hour after the bot is ready. It checks your chosen ranking period even without a Source Set or free Slots. Other syncs do not reset the timer. Discord rate limits can delay updates.
+
 Removing the bot from a Server deletes that Server's stored data; the emojis stay.
 
 ## Install from source
