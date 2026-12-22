@@ -1,6 +1,6 @@
-import { describe, expect, jest, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { RateLimitError } from "../adapters/discord/write-queue.ts";
-import { ConfigureLogChannelCommand, SyncCore } from "../core/index.ts";
+import { ConfigureLogChannelCommand, SetTrendingCommand, SyncCore } from "../core/index.ts";
 import { MAX_CONCURRENT_RECONCILES } from "../core/sync-scheduler.ts";
 import type { ServerId } from "../domain/index.ts";
 import { FakeDiscord, FakeSevenTv, FakeStore, noOp } from "../testing/fakes.ts";
@@ -13,6 +13,7 @@ import { defined } from "../testing/assert.ts";
 
 const A = "server-a";
 const B = "server-b";
+const HOUR = 3_600_000;
 
 function setup() {
   const discord = new FakeDiscord();
@@ -115,6 +116,186 @@ describe("server events", () => {
     const { events } = setup();
     await events.serverJoined("unknown-server"); // fake discord throws for unknown servers
   });
+});
+
+describe("hourly Trending Fill", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test("a quiet unlinked Server replaces stale emotes at each hour even when full", async () => {
+    const { core, discord, events, sevenTv, names } = setup();
+    for (let i = 0; i < 50; i++) {
+      discord.seedEmoji(A, { name: `animated${i}`, animated: true });
+      if (i < 49) discord.seedEmoji(A, { name: `static${i}`, animated: false });
+    }
+    sevenTv.addEmote({ id: "e2", name: "Kappa", animated: false });
+    sevenTv.setTrending("day", ["e1"]);
+    await core.apply(A, new SetTrendingCommand(true, "day"));
+    events.startTrendingRefresh();
+    await events.catchUp();
+    const list = spyOn(discord, "listEmojis");
+    sevenTv.setTrending("day", ["e2"]);
+    jest.advanceTimersByTime(HOUR - 1);
+    await events.idle();
+    expect(list).not.toHaveBeenCalled();
+    expect(names(A)).toContain("Pog");
+    jest.advanceTimersByTime(1);
+    await events.idle();
+    expect(names(A)).toContain("Kappa");
+    expect(names(A)).not.toContain("Pog");
+    sevenTv.setTrending("day", ["e1"]);
+    jest.advanceTimersByTime(HOUR);
+    await events.idle();
+    expect(names(A)).toContain("Pog");
+    expect(names(A)).not.toContain("Kappa");
+    expect(list.mock.calls).toEqual([[A], [A]]);
+  });
+
+  test("settings take effect without moving the next tick, and disabling cleans up", async () => {
+    const { core, discord, events, sevenTv, names } = setup();
+    sevenTv.addEmote({ id: "e2", name: "Kappa", animated: false });
+    events.startTrendingRefresh();
+    for (const period of ["week", "month", "all-time"] as const) {
+      jest.advanceTimersByTime(HOUR / 2);
+      sevenTv.setTrending(period, ["e2"]);
+      await core.apply(A, new SetTrendingCommand(true, period));
+      expect(names(A)).toEqual(["Kappa"]);
+      sevenTv.setTrending(period, ["e1"]);
+      jest.advanceTimersByTime(HOUR / 2);
+      await events.idle();
+      expect(names(A)).toEqual(["Pog"]);
+    }
+    await core.apply(A, new SetTrendingCommand(false));
+    expect(names(A)).toEqual([]);
+    const list = spyOn(discord, "listEmojis");
+    jest.advanceTimersByTime(HOUR);
+    await events.idle();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  test("a failed lookup is logged and the next tick checks membership after lookup", async () => {
+    const { core, discord, events, servers, store } = setup();
+    for (const server of [A, B]) await core.apply(server, new SetTrendingCommand(true));
+    const list = spyOn(discord, "listEmojis");
+    const lookup = Promise.withResolvers<ServerId[]>();
+    spyOn(store, "listTrendingServers")
+      .mockRejectedValueOnce(new TypeError("private"))
+      .mockReturnValueOnce(lookup.promise);
+    const errors = spyOn(console, "error").mockImplementation(noOp);
+    try {
+      events.startTrendingRefresh();
+      jest.advanceTimersByTime(HOUR);
+      await events.idle();
+      expect(errors.mock.calls).toEqual([
+        [expect.stringContaining("trending_refresh_failed operation=find_targets error=TypeError")],
+      ]);
+      expect(list).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(HOUR);
+      servers.ids = [B];
+      lookup.resolve([A, B]);
+      await events.idle();
+      expect(list.mock.calls).toEqual([[B]]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  test("shutdown discards an outstanding lookup and stops future checks", async () => {
+    const { events, store, discord } = setup();
+    const lookup = Promise.withResolvers<ServerId[]>();
+    const scan = spyOn(store, "listTrendingServers").mockReturnValueOnce(lookup.promise);
+    const list = spyOn(discord, "listEmojis");
+    events.startTrendingRefresh();
+    jest.advanceTimersByTime(HOUR);
+    events.stopTrendingRefresh();
+    lookup.resolve([A]);
+    await events.idle();
+    jest.advanceTimersByTime(HOUR);
+    await events.idle();
+    expect(scan).toHaveBeenCalledTimes(1);
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  test.each(["Command", "sync"])("waits for a running %s only on its Server", async (work) => {
+    const { core, discord, events, sevenTv, names } = setup();
+    for (const server of [A, B]) await core.apply(server, new SetTrendingCommand(true));
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const other = Promise.withResolvers<void>();
+    const list = spyOn(discord, "listEmojis").mockImplementationOnce(async () => {
+      started.resolve();
+      await release.promise;
+      return [];
+    });
+    const create = discord.createEmoji.bind(discord);
+    spyOn(discord, "createEmoji").mockImplementation(async (...args) => {
+      const emoji = await create(...args);
+      if (args[0] === B) other.resolve();
+      return emoji;
+    });
+    const running =
+      work === "Command" ? core.apply(A, new ConfigureLogChannelCommand("log")) : core.reconcile(A);
+    await started.promise;
+    events.startTrendingRefresh();
+    sevenTv.setTrending("week", ["e1"]);
+    jest.advanceTimersByTime(HOUR);
+    try {
+      await other.promise;
+      expect(list.mock.calls).toEqual([[A], [B]]);
+      expect(names(A)).toEqual([]);
+    } finally {
+      release.resolve();
+      await running;
+      await events.idle();
+    }
+    expect(list.mock.calls).toEqual([[A], [B], [A]]);
+    expect(names(A)).toEqual(["Pog"]);
+  });
+
+  test.each([1, MAX_CONCURRENT_RECONCILES])(
+    "%i paused Servers keep their retry deadline while another refreshes hourly",
+    async (count) => {
+      const { core, discord, events, sevenTv, names, servers } = setup();
+      const paused = [A];
+      for (let i = 1; i < count; i++) {
+        const server = `paused-${i}`;
+        discord.addServer(server);
+        paused.push(server);
+      }
+      servers.ids = [...paused, B];
+      for (const server of servers.ids) await core.apply(server, new SetTrendingCommand(true));
+      for (const server of paused)
+        discord.failCreatesAfter(server, 0, new RateLimitError(1.5 * HOUR));
+      sevenTv.addEmote({ id: "e2", name: "Kappa", animated: false });
+      sevenTv.setTrending("week", ["e1"]);
+      const list = spyOn(discord, "listEmojis");
+      events.startTrendingRefresh();
+      jest.advanceTimersByTime(HOUR);
+      await events.idle();
+      expect(names(B)).toEqual(["Pog"]);
+      for (const server of paused) {
+        expect(names(server)).toEqual([]);
+        discord.allowCreates(server);
+      }
+      sevenTv.setTrending("week", ["e2"]);
+      jest.advanceTimersByTime(HOUR);
+      await events.idle();
+      expect(names(B)).toEqual(["Kappa"]);
+      jest.advanceTimersByTime(HOUR / 2 - 1);
+      await events.idle();
+      for (const server of paused) expect(names(server)).toEqual([]);
+      jest.advanceTimersByTime(1);
+      await events.idle();
+      for (const server of servers.ids) {
+        expect(names(server)).toEqual(["Kappa"]);
+        expect(list.mock.calls.filter(([id]) => id === server)).toHaveLength(2);
+      }
+    },
+  );
 });
 
 describe("7TV changes", () => {
@@ -362,7 +543,7 @@ describe("feedback routing", () => {
   });
 });
 
-test.each(["startup catch-up", "7TV change"] as const)(
+test.each(["startup catch-up", "7TV change", "hourly Trending Fill"] as const)(
   "%s limits active reconciles and tries every Server",
   async (event) => {
     const { core, discord, events, servers, store } = setup();
@@ -370,7 +551,8 @@ test.each(["startup catch-up", "7TV change"] as const)(
     for (const server of servers.ids) {
       discord.addServer(server);
       const state = await store.load(server);
-      state.linkUser("u1");
+      if (event === "hourly Trending Fill") state.setTrending(true);
+      else state.linkUser("u1");
       await store.save(server, state);
     }
     const firstWave = Promise.withResolvers<void>();
@@ -394,10 +576,18 @@ test.each(["startup catch-up", "7TV change"] as const)(
         active--;
       }
     });
-    const scheduling =
-      event === "startup catch-up"
-        ? events.catchUp()
-        : events.sevenTvChanged({ type: "set-changed", setId: "setA" });
+    let scheduling: Promise<void>;
+    if (event === "hourly Trending Fill") {
+      jest.useFakeTimers();
+      try {
+        events.startTrendingRefresh();
+        jest.advanceTimersByTime(HOUR);
+        scheduling = events.idle();
+      } finally {
+        jest.useRealTimers();
+      }
+    } else if (event === "startup catch-up") scheduling = events.catchUp();
+    else scheduling = events.sevenTvChanged({ type: "set-changed", setId: "setA" });
     try {
       await firstWave.promise;
       await Bun.sleep(0);

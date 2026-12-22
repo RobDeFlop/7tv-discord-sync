@@ -152,6 +152,7 @@ export class DiscordBot {
   }
 
   public async stop(): Promise<void> {
+    this.events.stopTrendingRefresh();
     await this.client.destroy();
   }
 
@@ -185,6 +186,7 @@ export class DiscordBot {
   }
 
   private async onReady(): Promise<void> {
+    this.events.startTrendingRefresh();
     let operation = "register_commands";
     try {
       await this.client.application?.commands.set(this.registry.definitions());

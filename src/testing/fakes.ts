@@ -408,6 +408,13 @@ export class FakeStore extends StorePort {
     return [...this.snapshots.keys()];
   }
 
+  public async listTrendingServers(): Promise<ServerId[]> {
+    const targets: ServerId[] = [];
+    for (const [server, snapshot] of this.snapshots)
+      if (snapshot.trending.enabled) targets.push(server);
+    return targets;
+  }
+
   public async remove(server: ServerId): Promise<void> {
     this.snapshots.delete(server);
   }

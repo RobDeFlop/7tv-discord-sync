@@ -234,6 +234,10 @@ export class SyncCore {
     return this.store.listServers();
   }
 
+  public serversWithTrendingFill(): Promise<ServerId[]> {
+    return this.store.listTrendingServers();
+  }
+
   /** The Servers whose linked user switched sets, or has or may have a changed set active. */
   public async serversFollowing(changes: readonly SevenTvChange[]): Promise<ServerId[]> {
     const users = new Set<SevenTvUserId>();

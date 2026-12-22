@@ -8,6 +8,8 @@ import { StorePort } from "../../ports/index.ts";
 import { servers } from "./schema.ts";
 
 export class PostgresStore extends StorePort {
+  /** Cancel a blocked lookup before it can suppress the next hourly check. */
+  private static readonly TRENDING_LOOKUP_TIMEOUT_MS = 30_000;
   private static readonly MIGRATIONS_FOLDER = fileURLToPath(
     new URL("./migrations", import.meta.url),
   );
@@ -65,6 +67,18 @@ export class PostgresStore extends StorePort {
   public async listServers(): Promise<ServerId[]> {
     const rows = await this.db.select({ id: servers.serverId }).from(servers);
     return rows.map((r) => r.id);
+  }
+
+  public async listTrendingServers(
+    signal: AbortSignal = AbortSignal.timeout(PostgresStore.TRENDING_LOOKUP_TIMEOUT_MS),
+  ): Promise<ServerId[]> {
+    // A prepared query can retry a cancelled wait for a table lock before binding.
+    const rows = await this.client<{ id: ServerId }[]>`
+      SELECT server_id AS id FROM servers WHERE trending @> '{"enabled":true}'::jsonb
+    `
+      .simple()
+      .signal(signal);
+    return rows.map((row) => row.id);
   }
 
   public async remove(server: ServerId): Promise<void> {
