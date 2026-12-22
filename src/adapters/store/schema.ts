@@ -3,7 +3,6 @@ import type {
   ManagedEmoteSnapshot,
   Problem,
   RequestedEmote,
-  ReservedSlotSnapshot,
   TrendingSettings,
 } from "../../domain/index.ts";
 
@@ -18,7 +17,6 @@ export const servers = pgTable("servers", {
   logChannelId: text("log_channel_id"),
   trending: jsonb("trending").$type<TrendingSettings>().notNull(),
   managedEmotes: jsonb("managed_emotes").$type<ManagedEmoteSnapshot[]>().notNull(),
-  reservedSlots: jsonb("reserved_slots").$type<ReservedSlotSnapshot[]>().notNull(),
   requestedEmotes: jsonb("requested_emotes").$type<RequestedEmote[]>().notNull(),
   problems: jsonb("problems").$type<Problem[]>().notNull(),
   extra: jsonb("extra").$type<Record<string, unknown>>().notNull().default({}),

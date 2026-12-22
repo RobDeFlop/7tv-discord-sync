@@ -1,6 +1,6 @@
 import { ProblemLedger } from "./problem-ledger.ts";
-import { ServerQuotas, type Quota, type QuotaUsage } from "./quota.ts";
-import { ManagedEmote, ReservedSlot } from "./slot-occupant.ts";
+import type { Quota, QuotaUsage } from "./quota.ts";
+import { ManagedEmote } from "./slot-occupant.ts";
 import type { ManagedTier } from "./tier.ts";
 import type {
   DiscordEmoji,
@@ -19,7 +19,6 @@ export type SlotPlan = { ok: true; displace: ManagedEmote | null } | { ok: false
 /** Everything the bot persists for one Server. */
 export class ServerState {
   private managed: ManagedEmote[];
-  private reserved: ReservedSlot[];
   private requested: RequestedEmote[];
   private linkedUser: SevenTvUserId | null;
   private trendingSettings: TrendingSettings;
@@ -29,7 +28,6 @@ export class ServerState {
 
   private constructor(snapshot: ServerStateSnapshot) {
     this.managed = snapshot.managedEmotes.map((m) => ManagedEmote.fromSnapshot(m));
-    this.reserved = snapshot.reservedSlots.map((r) => ReservedSlot.fromSnapshot(r));
     this.requested = structuredClone(snapshot.requestedEmotes);
     this.linkedUser = snapshot.linkedUserId;
     this.trendingSettings = { ...snapshot.trending };
@@ -41,7 +39,6 @@ export class ServerState {
   public static empty(): ServerState {
     return new ServerState({
       managedEmotes: [],
-      reservedSlots: [],
       requestedEmotes: [],
       linkedUserId: null,
       trending: { enabled: false, period: "week" },
@@ -58,7 +55,6 @@ export class ServerState {
   public toSnapshot(): ServerStateSnapshot {
     const snapshot: ServerStateSnapshot = {
       managedEmotes: this.managed.map((m) => m.toSnapshot()),
-      reservedSlots: this.reserved.map((r) => r.toSnapshot()),
       requestedEmotes: structuredClone(this.requested),
       linkedUserId: this.linkedUser,
       trending: { ...this.trendingSettings },
@@ -71,10 +67,6 @@ export class ServerState {
 
   public get managedEmotes(): ReadonlyArray<ManagedEmote> {
     return this.managed;
-  }
-
-  public get reservedSlots(): ReadonlyArray<ReservedSlot> {
-    return this.reserved;
   }
 
   public get requestedEmotes(): ReadonlyArray<RequestedEmote> {
@@ -119,23 +111,21 @@ export class ServerState {
 
   public removeManagedEmote(emote: ManagedEmote): void {
     this.managed = this.managed.filter((m) => m !== emote);
-    if (emote.tier === "requested")
+    // A crop replacement briefly holds two Managed Emotes for one request.
+    if (emote.tier === "requested" && !this.findManaged(emote.sevenTvEmoteId))
       this.requested = this.requested.filter((r) => r.sevenTvEmoteId !== emote.sevenTvEmoteId);
   }
 
   /**
-   * Unlink the 7TV user and stop managing the Source Set's emotes. With `keepAsReserved` their
-   * emojis stay and become Reserved Slots; otherwise the caller deletes the emojis. Returns the
-   * emotes that were released.
+   * Unlink the 7TV user. With `keepAsReserved` the Source Set's emojis become Reserved Slots;
+   * otherwise they stay managed until deleted, so an interrupted deletion can be finished.
    */
-  public unlinkSource(keepAsReserved: boolean): ManagedEmote[] {
-    const released = this.managedOfTier("source");
-    this.managed = this.managed.filter((m) => m.tier !== "source");
-    if (keepAsReserved)
-      this.reserved.push(...released.map((m) => new ReservedSlot(m.discordEmojiId, m.quota)));
+  public unlinkSource(keepAsReserved: boolean): void {
+    if (keepAsReserved) {
+      this.managed = this.managed.filter((m) => m.tier !== "source");
+    }
     this.linkedUser = null;
     this.problemLedger.sourceUnlinked();
-    return released;
   }
 
   public addRequestedEmote(request: RequestedEmote): void {
@@ -171,16 +161,12 @@ export class ServerState {
   }
 
   /**
-   * Register every emoji the bot did not create as a Reserved Slot, and forget
-   * Managed Emotes that were deleted by hand (freeing their slot).
+   * Forget Managed Emotes that were deleted by hand, freeing their slot. Every
+   * emoji that is not a Managed Emote counts as a Reserved Slot.
    */
   public syncOwnership(emojis: ReadonlyArray<DiscordEmoji>): void {
     const present = new Set(emojis.map((e) => e.id));
     this.managed = this.managed.filter((m) => present.has(m.discordEmojiId));
-    const managedIds = new Set(this.managed.map((m) => m.discordEmojiId));
-    this.reserved = emojis
-      .filter((e) => !managedIds.has(e.id))
-      .map((e) => new ReservedSlot(e.id, ServerQuotas.quotaOf(e.animated)));
   }
 
   /**

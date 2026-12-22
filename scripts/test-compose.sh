@@ -23,6 +23,8 @@ for file in install/compose{,.external}.yaml; do
   example_version=$(unset BOT_VERSION; docker compose --env-file install/.example.env -f "$file" config --images |
     tr -d '\r' | awk -v prefix="$repository:" 'index($0, prefix) == 1 {print substr($0, length(prefix) + 1)}')
   bash .github/scripts/release-tags.sh "refs/tags/v$example_version" >/dev/null
+  # Every service must come back after a crash or a host reboot.
+  [[ $(docker compose -f "$file" config | grep -c 'restart: unless-stopped') == $(docker compose -f "$file" config --services | grep -c .) ]]
 done
 bundled config --quiet
 [[ "$(external config --services | tr -d '\r')" == bot ]]

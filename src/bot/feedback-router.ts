@@ -1,6 +1,6 @@
 import type { APIEmbed, APIEmbedField } from "discord.js";
 import type { SyncCore, SyncObserver, SyncUpdate } from "../core/index.ts";
-import type { Change, FeedbackMessage, ServerId, SyncResult } from "../domain/index.ts";
+import type { Change, FeedbackMessage, ServerId } from "../domain/index.ts";
 import {
   EMBED_MAX_DESCRIPTION,
   EMBED_MAX_TOTAL,
@@ -110,12 +110,6 @@ export class FeedbackRouter {
         await this.post(server, FeedbackRouter.card(setting));
       }
     };
-  }
-
-  /** Feedback goes to the configured log channel if any; status is available regardless. */
-  public async deliver(server: ServerId, result: SyncResult): Promise<void> {
-    if (result.feedback.length === 0) return;
-    await this.post(server, FeedbackRouter.syncCard({ kind: "finished", result }, false));
   }
 
   private async post(server: ServerId, embed: APIEmbed): Promise<void> {

@@ -35,7 +35,6 @@ export class PostgresStore extends StorePort {
     if (!row) return ServerState.empty();
     return ServerState.fromSnapshot({
       managedEmotes: row.managedEmotes,
-      reservedSlots: row.reservedSlots,
       requestedEmotes: row.requestedEmotes,
       linkedUserId: row.linkedUserId,
       trending: row.trending,
@@ -52,7 +51,6 @@ export class PostgresStore extends StorePort {
       logChannelId: snapshot.logChannelId,
       trending: snapshot.trending,
       managedEmotes: snapshot.managedEmotes,
-      reservedSlots: snapshot.reservedSlots,
       requestedEmotes: snapshot.requestedEmotes,
       problems: snapshot.problems,
       extra: snapshot.extra ?? {},

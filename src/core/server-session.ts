@@ -14,7 +14,10 @@ export class ServerSession {
     const state = await this.store.load(server);
     const emojis = await this.discord.listEmojis(server);
     state.syncOwnership(emojis);
-    return new SyncedServer(server, state, emojis, this.discord);
+    return new SyncedServer(server, state, emojis, {
+      discord: this.discord,
+      store: this.store,
+    });
   }
 
   public async run(
@@ -34,7 +37,7 @@ export class ServerSession {
       report.say(feedback.level, feedback.text, feedback.reason);
     } finally {
       // Persist successful writes even if a later write failed; otherwise their ownership is lost.
-      if (synced) await this.store.save(server, synced.state);
+      if (synced) await synced.save();
     }
   }
 }

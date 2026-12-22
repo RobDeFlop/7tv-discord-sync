@@ -27,14 +27,14 @@ test("a failed Discord request logs the operation and numeric diagnostics, not t
       channel,
     );
     const result = { changes: [], feedback: [{ level: "error" as const, text: "Failed" }] };
-    await router.deliver("123", result);
+    await router.deliverUpdate("123", { kind: "finished", result });
     expect(logged.mock.calls[0]).toEqual([
       expect.stringMatching(
         / ERROR feedback_delivery_failed operation=send_log_embed server=123 error=Error status=404 code=10062$/,
       ),
     ]);
     spyOn(channel, "send").mockRejectedValue({ code: "private-token", status: "private-token" });
-    await router.deliver("123", result);
+    await router.deliverUpdate("123", { kind: "finished", result });
     expect(logged.mock.calls[1]).toEqual([
       expect.stringMatching(
         / ERROR feedback_delivery_failed operation=send_log_embed server=123 error=object$/,
@@ -55,13 +55,16 @@ test("FeedbackRouter keeps all severities visible within the combined embed text
   await store.save(server, state);
   const longText = "x".repeat(6000);
 
-  await router.deliver(server, {
-    changes: [],
-    feedback: [
-      { level: "error", text: "Could not finish syncing." },
-      { level: "info", text: longText },
-      { level: "warning", text: longText },
-    ],
+  await router.deliverUpdate(server, {
+    kind: "finished",
+    result: {
+      changes: [],
+      feedback: [
+        { level: "error", text: "Could not finish syncing." },
+        { level: "info", text: longText },
+        { level: "warning", text: longText },
+      ],
+    },
   });
 
   expect(log.sent).toHaveLength(1);
@@ -75,7 +78,10 @@ test("FeedbackRouter keeps all severities visible within the combined embed text
   expect(info).toEndWith("…");
   expect(textLength(embed)).toBeLessThanOrEqual(6000);
 
-  await router.deliver(server, { changes: [], feedback: [{ level: "info", text: longText }] });
+  await router.deliverUpdate(server, {
+    kind: "finished",
+    result: { changes: [], feedback: [{ level: "info", text: longText }] },
+  });
   expect(log.sent[1]?.embeds[0]?.description?.length).toBeLessThanOrEqual(4096);
   expect(log.sent[1]?.embeds[0]?.description).toEndWith("…");
 });

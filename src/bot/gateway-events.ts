@@ -77,12 +77,8 @@ export class GatewayEvents {
   }
 
   private queueChange(change: SevenTvChange): Promise<void> {
-    if (change.type === "set-changed") {
-      this.pendingChanges.clear();
-      this.pendingChanges.set("all", change);
-    } else if (!this.pendingChanges.has("all")) {
-      this.pendingChanges.set(`user:${change.userId}`, change);
-    }
+    const key = change.type === "set-changed" ? `set:${change.setId}` : `user:${change.userId}`;
+    this.pendingChanges.set(key, change);
     this.changeScan ??= Promise.resolve().then(() => this.scanChanges());
     return this.changeScan;
   }

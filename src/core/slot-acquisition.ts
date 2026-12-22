@@ -120,27 +120,18 @@ export class SlotAcquisition {
     try {
       await synced.place(name, result.image, { sevenTvEmoteId: emote.id, tier, quota }, report);
     } catch (cause) {
-      let failure = cause;
-      if (victim && displace) {
-        // An upload failure does not undo a Discord delete. Record the lost Managed Emote
-        // before going on, so a later step or sync can refill the freed Slot by Precedence.
-        const error = new DisplacementError(name, victim.name, cause);
-        ledger.observe({
-          kind: "pending",
-          sevenTvEmoteId: displace.sevenTvEmoteId,
-          message: error.message,
-        });
-        if (!(cause instanceof RateLimitError)) failure = error;
-      }
-      // A sync skips the refused emote; a confirmed Requested Emote fails so the admin hears of it.
-      if (!(cause instanceof EmojiRejectedError) || tier === "requested") throw failure;
-      const problem: Problem = {
-        kind: "rejected",
-        sevenTvEmoteId: emote.id,
-        message: `Discord rejected ${emote.name}, so it was skipped.`,
-      };
-      if (ledger.observe(problem)) report.say("warning", problem.message);
-      return { kind: "skipped" };
+      // The name is only on the Server if the upload worked and saving it failed.
+      if (!victim || !displace || synced.findEmojiByName(name)) throw cause;
+      // An upload failure does not undo a Discord delete. Record the lost Managed Emote
+      // before stopping, so the next sync can refill the freed Slot by Precedence.
+      const error = new DisplacementError(name, victim.name, cause);
+      ledger.observe({
+        kind: "pending",
+        sevenTvEmoteId: displace.sevenTvEmoteId,
+        message: error.message,
+      });
+      if (cause instanceof RateLimitError) throw cause;
+      throw error;
     }
 
     const suffixedFrom = placement.suffixed ? wanted : approval?.suffixedFrom;
